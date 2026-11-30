@@ -165,29 +165,27 @@ namespace SoothingStack.EditorTools
         const string EnvironmentsRoot = "Assets/_Project/Settings/Environments";
 
         /// <summary>
-        /// The brick material: URP Lit with our own procedural concrete (ConcreteNoise), tinted per brick.
-        /// The textures are regenerated from code each build, so they are original and reproducible.
+        /// The brick material: our soft translucent gel (Shaders/Gel.shader), tinted per brick. The procedural
+        /// noise (ConcreteNoise) now only gives a faint inner cloudiness. Regenerated from code each build.
         /// </summary>
         static Material BuildStoneMaterial()
         {
             var albedo = WriteTexture(AlbedoPath, ConcreteNoise.BuildAlbedo(256, 7), normalMap: false);
-            var normal = WriteTexture(NormalPath, ConcreteNoise.BuildNormal(256, 7, 3.5f), normalMap: true);
+            var gel = Shader.Find(GelShader);
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "GreyboxStone" };
+                material = new Material(gel) { name = "GreyboxStone" };
                 AssetDatabase.CreateAsset(material, MaterialPath);
             }
+            material.shader = gel;
             material.SetTexture("_BaseMap", albedo);
-            material.SetTexture("_BumpMap", normal);
-            material.SetFloat("_BumpScale", 0.7f);
-            material.EnableKeyword("_NORMALMAP");
-            material.SetFloat("_Smoothness", 0.12f);
-            material.SetFloat("_Metallic", 0f);
             EditorUtility.SetDirty(material);
             return material;
         }
+
+        public const string GelShader = "SoothingStack/Gel";
 
         static Texture2D WriteTexture(string path, Texture2D tex, bool normalMap)
         {

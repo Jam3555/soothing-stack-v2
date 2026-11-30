@@ -55,7 +55,7 @@ namespace SoothingStack.Core
             return Color.HSVToRGB(GlowHue, GlowTopSaturation * e, 1f);
         }
 
-        /// <summary>A face that is not unlocked yet: a dim hint of its hue.</summary>
-        public static Color Locked(int face) => Color.HSVToRGB(FaceHues[face], 0.12f, 0.32f);
+        /// <summary>A face that is not unlocked yet: pale, barely tinted gel (never dark or industrial).</summary>
+        public static Color Locked(int face) => Color.HSVToRGB(FaceHues[face], 0.1f, 0.78f);
     }
 }

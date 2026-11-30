@@ -139,7 +139,7 @@ namespace SoothingStack.Gameplay
 
             if (blockMaterial == null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Lit");
+                var shader = Shader.Find("SoothingStack/Gel");
                 blockMaterial = new Material(shader != null ? shader : Shader.Find("Standard"));
             }
         }
@@ -201,7 +201,11 @@ namespace SoothingStack.Gameplay
             cube.Init(rig != null ? rig.Cam : Camera.main);
 
             Color coreTone = environment != null && environment.Style != null ? environment.Style.coreColour : new Color(0.52f, 0.5f, 0.58f);
-            var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, coreTone);
+            var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, CoreGlowColour(coreTone));
+            // The core is gel too, a little clearer and lit from within.
+            var coreMat = core.GetComponent<Renderer>().sharedMaterial;
+            if (coreMat.HasProperty("_Glow")) coreMat.SetFloat("_Glow", CoreGlow);
+            if (coreMat.HasProperty("_Opacity")) coreMat.SetFloat("_Opacity", CoreOpacity);
             core.GetComponent<Collider>().enabled = true;
 
             float half = coreSize * 0.5f;
@@ -788,6 +792,14 @@ namespace SoothingStack.Gameplay
         public static Color FaceColour(int face, int layer) => BlockPalette.Block(face, layer);
 
         static Color LockedColour(int face) => BlockPalette.Locked(face);
+
+        /// <summary>Inner glow of the core (the bricks use the material's softer default).</summary>
+        public const float CoreGlow = 0.6f;
+        /// <summary>The core is clearer than the bricks, so stacks behind it show through softly.</summary>
+        public const float CoreOpacity = 0.4f;
+
+        /// <summary>The core's gel colour: the environment's core tone, lifted toward white so it glows rather than looms.</summary>
+        public static Color CoreGlowColour(Color tone) => Color.Lerp(tone, Color.white, 0.5f);
 
         static void Brighten(Transform block)
         {

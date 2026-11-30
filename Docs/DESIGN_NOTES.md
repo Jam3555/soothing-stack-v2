@@ -158,3 +158,13 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Camera focus follows the stack in play, whichever way it points.
 - Sacred geometry is now drawn into a texture (max of strokes, never the sum) on one quad, so crossings and segment joins no longer show as bright seams.
 - Bricks: saturation 0.3 to 0.08, value 0.94 to 1 (was 0.5 to 0.13, 0.8 to 0.98).
+
+## Round 10: soft gel look (playtest)
+
+- Bricks, plates and the core use `SoothingStack/Gel`: translucent, wrapped soft lighting, light-through glow,
+  fresnel rim that thickens at the edges, faint inner cloudiness, fog. Translucency is constant all the way up;
+  the height colour gradient still applies. No shadows from the gel.
+- Core: clearer (opacity 0.4) and lit from within (glow 0.6), its tone lifted halfway to white.
+- Locked faces are pale, barely tinted gel instead of dark grey.
+- If it does not read as dreamy, pivot. Candidate pivot raised by James: a sphere core with convex (curved shell)
+  slabs stacking on its surface, gravity toward the centre.
