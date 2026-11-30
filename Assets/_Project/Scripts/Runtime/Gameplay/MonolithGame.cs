@@ -96,6 +96,8 @@ namespace SoothingStack.Gameplay
         bool tapQueued;
         float tapQueuedAt;
         float ignoreTapsUntil;
+        int presentedFace = -1;
+        FaceHalo[] halos;
         int debugUnlocks;
         int forcedNextColour = -1;
 
@@ -120,8 +122,9 @@ namespace SoothingStack.Gameplay
         public int ProgressToNextFace => faceUnlockEvery > 0 ? Score % faceUnlockEvery : 0;
         public bool HasIncoming => current != null;
         public int IncomingColourIndex => currentColour;
-        public int UpFace => cube != null ? cube.UpFace : 0;
-        public bool UpFaceUnlocked => faces != null && faces[UpFace].unlocked;
+        /// <summary>The face in play: the one turned toward the player (see CubeFaces.PresentedFace).</summary>
+        public int StackFace => presentedFace >= 0 ? presentedFace : 0;
+        public bool StackFaceUnlocked => faces != null && faces[StackFace].unlocked;
 
         void Awake()
         {
@@ -203,6 +206,7 @@ namespace SoothingStack.Gameplay
 
             float half = coreSize * 0.5f;
             faces = new FaceStack[CubeFaces.Count];
+            halos = new FaceHalo[CubeFaces.Count];
             for (int i = 0; i < CubeFaces.Count; i++)
             {
                 var root = new GameObject("Face_" + CubeFaces.Names[i]).transform;
@@ -211,6 +215,7 @@ namespace SoothingStack.Gameplay
                 root.localPosition = CubeFaces.Normal(i) * half;
 
                 var plate = MakeBlock("Plate", root, new Vector3(coreSize * 0.9f, 0.06f, coreSize * 0.9f), Vector3.zero, LockedColour(i));
+                if (fx.GlowMaterial != null) halos[i] = FaceHalo.Create(root, half, new Material(fx.GlowMaterial), BlockPalette.Plate(i));
                 faces[i] = new FaceStack
                 {
                     root = root,
@@ -236,11 +241,13 @@ namespace SoothingStack.Gameplay
             debugUnlocks = 0;
             forcedNextColour = -1;
             sliderFace = -1;
+            presentedFace = -1;
             UnlockedFaces = 0;
             UnlockFace(0, announce: false);
             LastEvent = mode == RunMode.Zen ? "Zen: missed blocks fall away" : "Challenge: a miss or wrong colour ends the run";
 
-            rig?.SnapTo(FocusY(), UpFaceRadius());
+            rig?.SnapTo(FocusPoint(), StackRadius());
+            UpdatePresentedFace();
             environment?.ResetGrowth();
             SpawnNext();
         }
@@ -264,15 +271,18 @@ namespace SoothingStack.Gameplay
         {
             TrimDebris();
             if (cube == null) return;
+            UpdatePresentedFace();
 
             if (current != null && !dropping)
             {
-                bool settled = cube.IsSettled;
-                if (settled && cube.UpFace != sliderFace) AttachSlider(cube.UpFace);
-                bool show = settled && sliderFace >= 0 && faces[sliderFace].unlocked;
+                // Play moves to the face turned toward the player once the cube has settled (orbiting never unsettles it).
+                if (cube.IsSettled && presentedFace != sliderFace) AttachSlider(presentedFace);
+                // The block keeps sliding while the cube turns or the view orbits.
+                bool show = sliderFace >= 0 && faces[sliderFace].unlocked;
                 current.GetComponent<Renderer>().enabled = show;
                 current.enabled = show;
             }
+            UpdateHalos();
 
             if (tapQueued)
             {
@@ -290,18 +300,40 @@ namespace SoothingStack.Gameplay
             }
             audioOut.SetRub(overlapping);
 
-            rig?.Frame(FocusY(), UpFaceRadius());
+            rig?.Frame(FocusPoint(), StackRadius());
             UpdateBackground();
         }
 
-        bool CanDrop => current != null && !dropping && !IsGameOver && cube != null && cube.IsSettled
-                        && sliderFace >= 0 && sliderFace == cube.UpFace && faces[sliderFace].unlocked;
+        bool CanDrop => current != null && current.enabled && !dropping && !IsGameOver && cube != null
+                        && sliderFace >= 0 && faces[sliderFace].unlocked;
+
+        void UpdatePresentedFace()
+        {
+            var cam = rig != null ? rig.Cam : Camera.main;
+            if (cube == null || cam == null)
+            {
+                if (presentedFace < 0) presentedFace = 0;
+                return;
+            }
+            Vector3 toCam = (cam.transform.position - cube.transform.position).normalized;
+            presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace);
+        }
+
+        /// <summary>The face this block belongs on glows brightest; other open faces glow softly.</summary>
+        void UpdateHalos()
+        {
+            if (halos == null || faces == null) return;
+            int target = current != null && !IsGameOver ? currentColour : -1;
+            for (int i = 0; i < halos.Length; i++)
+                if (halos[i] != null) halos[i].SetLevel(FaceHalo.Level(i == target, faces[i].unlocked && !IsGameOver, Time.time));
+        }
 
         // ---------------- Input ----------------
 
         void OnDragBegan()
         {
-            if (!IsGameOver && !dropping) cube?.BeginDrag();
+            // Turning is allowed at any time, even while a block is falling: it falls toward its own face.
+            if (!IsGameOver) cube?.BeginDrag();
         }
 
         void OnDragged(Vector2 delta) => cube?.Drag(delta);
@@ -310,7 +342,7 @@ namespace SoothingStack.Gameplay
 
         void OnTurned(Vector2Int steps)
         {
-            if (!IsGameOver && !dropping) cube?.Turn(steps);
+            if (!IsGameOver) cube?.Turn(steps);
         }
 
         void OnZoomed(float notches) => rig?.Zoom(notches);
@@ -359,7 +391,6 @@ namespace SoothingStack.Gameplay
         {
             var fs = faces[sliderFace];
             dropping = true;
-            cube.Locked = true;
             // The view stays wherever the player has orbited to: blocks keep sliding and dropping from any angle.
             current.enabled = false;
 
@@ -443,7 +474,6 @@ namespace SoothingStack.Gameplay
                 // Glowing geometry plays from the same success cues as the chimes, so it never shows on a chop.
                 fx.Play(plan.Success, fs.root, topLocal, tint);
                 dropping = false;
-                cube.Locked = false;
                 if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
                 ApplyUnlocks();
                 SpawnNext();
@@ -475,7 +505,6 @@ namespace SoothingStack.Gameplay
             GameObject missed = current.gameObject;
             current = null;
             dropping = false;
-            cube.Locked = false;
 
             // The whole block falls under gravity and breaks if it falls far. Stone sounds only, no chime.
             MakeDebris(missed, pitch, 2, Vector3.zero);
@@ -576,7 +605,8 @@ namespace SoothingStack.Gameplay
             go.GetComponent<Renderer>().enabled = false;
             sliderFace = -1;
             SetIncomingColour(colour);
-            if (cube.IsSettled) AttachSlider(cube.UpFace);
+            UpdatePresentedFace();
+            if (presentedFace >= 0) AttachSlider(presentedFace);
         }
 
         void SetIncomingColour(int colour)
@@ -606,7 +636,7 @@ namespace SoothingStack.Gameplay
             current.Begin(alongX, 0f, otherCenter, SlideCadence.HalfRange(coreSize, blockSize),
                 fs.topY + layerHeight * 0.5f + hoverHeight, blockSpeed, startFromMin: true);
 
-            if (!fs.unlocked) LastEvent = "Locked face: turn the cube to a coloured face";
+            if (!fs.unlocked) LastEvent = "Locked face: turn or orbit to a glowing face";
             else if (LastEvent.StartsWith("Locked face")) LastEvent = currentColour == face ? "Colours match" : "Different colour from this face";
         }
 
@@ -659,7 +689,7 @@ namespace SoothingStack.Gameplay
             rb.linearVelocity = velocity;
 
             // Gravity runs inward along the normal of the face being played: straight down while it is on top.
-            Vector3 fallLocal = -CubeFaces.Normal(sliderFace >= 0 ? sliderFace : cube.UpFace);
+            Vector3 fallLocal = -CubeFaces.Normal(sliderFace >= 0 ? sliderFace : StackFace);
             go.AddComponent<DebrisPiece>().Init(audioOut, cube.transform, fallLocal, Physics.gravity.magnitude * debrisGravityScale,
                 pitch, soundedImpacts, breakFallDistance, OnDebrisWelded);
         }
@@ -694,20 +724,19 @@ namespace SoothingStack.Gameplay
             return coreSize * 0.5f + max;
         }
 
-        /// <summary>Height of the stack on whichever face is on top, from the cube centre (drives the camera zoom).</summary>
-        float UpFaceRadius()
+        /// <summary>Height of the stack in play, from the cube centre (drives the camera zoom).</summary>
+        float StackRadius()
         {
             if (cube == null || faces == null) return coreSize * 0.5f;
-            return coreSize * 0.5f + faces[cube.UpFace].topY;
+            return coreSize * 0.5f + faces[StackFace].topY;
         }
 
-        /// <summary>Camera aim: part way from the cube centre toward the top of the stack facing up.</summary>
-        float FocusY()
+        /// <summary>Camera aim: part way from the cube centre toward the top of the stack in play, whichever way it points.</summary>
+        Vector3 FocusPoint()
         {
-            if (cube == null || faces == null) return 0f;
-            int up = cube.UpFace;
-            float upness = Mathf.Max(0f, Vector3.Dot(cube.transform.rotation * CubeFaces.Normal(up), Vector3.up));
-            return 0.55f * upness * (coreSize * 0.5f + faces[up].topY);
+            if (cube == null || faces == null) return Vector3.zero;
+            int f = StackFace;
+            return cube.transform.position + cube.transform.rotation * CubeFaces.Normal(f) * (0.55f * (coreSize * 0.5f + faces[f].topY));
         }
 
         void OnDebrisWelded(DebrisPiece piece)

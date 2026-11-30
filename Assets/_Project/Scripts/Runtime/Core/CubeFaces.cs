@@ -87,6 +87,34 @@ namespace SoothingStack.Core
             return best;
         }
 
+        /// <summary>How much the top of the screen counts, next to facing the viewer, when choosing the face in play.</summary>
+        public const float TopLean = 0.35f;
+        /// <summary>How clearly another face must win before play moves to it (stops flicker mid-orbit).</summary>
+        public const float Stickiness = 0.12f;
+
+        /// <summary>
+        /// The face in play: the one most turned toward the viewer, leaning toward the top of the screen. From the
+        /// usual view above the cube that is the face on top; orbit down to the side (or turn the cube) and a side
+        /// face takes over. <paramref name="current"/> keeps play until another face is clearly better.
+        /// </summary>
+        public static int PresentedFace(Quaternion coreRotation, Vector3 toCamera, Vector3 cameraUp, int current = -1)
+        {
+            int best = 0;
+            float bestScore = float.MinValue, currentScore = float.MinValue;
+            for (int i = 0; i < Count; i++)
+            {
+                Vector3 n = coreRotation * normals[i];
+                float score = Vector3.Dot(n, toCamera) + TopLean * Vector3.Dot(n, cameraUp);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+                if (i == current) currentScore = score;
+            }
+            return current >= 0 && current < Count && currentScore >= bestScore - Stickiness ? current : best;
+        }
+
         /// <summary>One face to start, one more every <paramref name="every"/> solid stacks, plus debug unlocks.</summary>
         public static int UnlockedFaces(int placedBlocks, int every, int extraUnlocks)
         {

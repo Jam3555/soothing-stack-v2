@@ -148,3 +148,13 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Glow brightness and opacity now follow separate curves (GlowEnvelope.Boost and Alpha).
 - Bloom: full HDR flash for 0.5 s with the chime, then gone by 1.5 s (colour drops to 0.5, under URP bloom's soft knee, so zero bloom).
 - Lines: fully visible until the bloom has gone, then ease down to a 5% ghost. Perfect settles at 3.5 s, combo 4 s, milestone 4.5 s, super 5 s; nothing takes longer than 5 s. The ghost stays (R2).
+
+## Round 9: stack on any face, glowing target face, seamless geometry, lighter bricks
+
+- The face in play is the one turned toward the player, leaning toward the top of the screen (CubeFaces.PresentedFace, TopLean 0.35, Stickiness 0.12 so it does not flicker mid-orbit). From the usual view that is the top face; orbit down to about 25 degrees above the horizon (or lower) and the side face you are looking at takes over. Turning the cube works as before.
+- The block falls toward its own face (face-local drop), and missed blocks and chops fall on past the cube along that face's normal, exactly as on top.
+- Turning the cube and orbiting are allowed at any time, including while a block is falling; the block keeps sliding while the cube turns.
+- Face halos (FaceHalo): a glowing frame just outside each face. The face the incoming block belongs on glows brightest and breathes (blooms); other open faces glow faintly (no bloom); locked faces are dark.
+- Camera focus follows the stack in play, whichever way it points.
+- Sacred geometry is now drawn into a texture (max of strokes, never the sum) on one quad, so crossings and segment joins no longer show as bright seams.
+- Bricks: saturation 0.3 to 0.08, value 0.94 to 1 (was 0.5 to 0.13, 0.8 to 0.98).

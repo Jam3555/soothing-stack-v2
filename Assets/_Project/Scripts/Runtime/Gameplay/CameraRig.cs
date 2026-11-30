@@ -36,7 +36,7 @@ namespace SoothingStack.Gameplay
         public const float MinPitch = -60f;
         public const float MaxPitch = 85f;
 
-        float targetY, currentY;
+        Vector3 targetFocus, currentFocus;
         float targetScale = 1f, currentScale = 1f;
         float orbitT = -1f;
 
@@ -56,10 +56,10 @@ namespace SoothingStack.Gameplay
             Cam = GetComponent<Camera>();
         }
 
-        public void SnapTo(float focusY, float radius)
+        public void SnapTo(Vector3 focus, float radius)
         {
-            Frame(focusY, radius);
-            currentY = targetY;
+            Frame(focus, radius);
+            currentFocus = targetFocus;
             currentScale = targetScale;
             orbitT = -1f;
             userYaw = userYawTarget = 0f;
@@ -69,12 +69,12 @@ namespace SoothingStack.Gameplay
         }
 
         /// <summary>
-        /// Look toward <paramref name="focusY"/> and set the zoom from the height of the stack now on top:
-        /// close in on a fresh face, pulling back smoothly for a tall one.
+        /// Look toward <paramref name="focus"/> (part way up the stack in play, on whichever face it is) and set the
+        /// zoom from that stack's height: close in on a fresh face, pulling back smoothly for a tall one.
         /// </summary>
-        public void Frame(float focusY, float radius)
+        public void Frame(Vector3 focus, float radius)
         {
-            targetY = focusY;
+            targetFocus = focus;
             targetScale = Mathf.Max(minZoom, (radius + baseRadius) / (2f * baseRadius));
         }
 
@@ -119,7 +119,7 @@ namespace SoothingStack.Gameplay
         void LateUpdate()
         {
             float k = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
-            currentY = Mathf.Lerp(currentY, targetY, k);
+            currentFocus = Vector3.Lerp(currentFocus, targetFocus, k);
             currentScale = Mathf.Lerp(currentScale, targetScale, k);
 
             float kv = 1f - Mathf.Exp(-(returning ? returnSharpness : viewSharpness) * Time.deltaTime);
@@ -140,7 +140,7 @@ namespace SoothingStack.Gameplay
 
         void Apply(float orbitYaw)
         {
-            Vector3 focus = new Vector3(0f, currentY, 0f);
+            Vector3 focus = currentFocus;
             float pitch = Mathf.Clamp(BasePitch + userPitch, MinPitch, MaxPitch);
             transform.position = focus + Offset(baseYaw + orbitYaw + userYaw, pitch, BaseDistance * currentScale * userZoom);
             transform.LookAt(focus);

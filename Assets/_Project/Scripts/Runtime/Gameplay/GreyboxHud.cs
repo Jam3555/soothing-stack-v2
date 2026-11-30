@@ -78,7 +78,7 @@ namespace SoothingStack.Gameplay
                 // Left: the incoming block's colour. Right: the face on top (dim when locked).
                 Fill(new Rect(bx - sw - 10 * s, y, sw, sw), MonolithGame.FaceColour(game.IncomingColourIndex, 0));
                 Fill(new Rect(bx + barW + 10 * s, y, sw, sw),
-                    game.UpFaceUnlocked ? MonolithGame.FaceColour(game.UpFace, 0) : new Color(0.3f, 0.3f, 0.34f));
+                    game.StackFaceUnlocked ? MonolithGame.FaceColour(game.StackFace, 0) : new Color(0.3f, 0.3f, 0.34f));
             }
             y += sw + 6 * s;
 

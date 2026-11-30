@@ -14,13 +14,11 @@ namespace SoothingStack.Fx
     }
 
     /// <summary>
-    /// Builds original sacred geometry patterns as flat glowing line meshes, in the XZ plane, about one unit in radius.
+    /// Builds original sacred geometry patterns, about one unit in radius, drawn into a texture shown on one flat quad in the XZ plane.
     /// Everything is generated from maths, so there are no texture or third-party assets.
     /// </summary>
     public static class SacredGeometry
     {
-        const int CircleSegments = 64;
-
         /// <summary>Centres of the Seed of Life: one in the middle and six around it, at distance r.</summary>
         public static Vector2[] SeedCentres(float r)
         {
@@ -53,9 +51,13 @@ namespace SoothingStack.Fx
             return pairs;
         }
 
-        public static Mesh Build(GlowPattern pattern, float lineWidth)
+        /// <summary>Half-width of the square the pattern is drawn in, in pattern units (every pattern fits inside 1.05).</summary>
+        public const float Extent = 1.1f;
+
+        /// <summary>The strokes (circles and straight lines) that make up a pattern, about one unit in radius.</summary>
+        public static StrokeSet Strokes(GlowPattern pattern)
         {
-            var b = new StrokeBuilder(lineWidth);
+            var b = new StrokeSet();
             switch (pattern)
             {
                 case GlowPattern.SeedOfLife:
@@ -88,9 +90,122 @@ namespace SoothingStack.Fx
                     break;
                 }
             }
-            var mesh = b.ToMesh();
-            mesh.name = pattern.ToString();
+            return b;
+        }
+
+        /// <summary>One flat quad in the XZ plane, Extent units from the centre each way, UV 0..1 across it.
+        /// The pattern itself lives in a texture (see <see cref="Texture"/>): drawn as one surface, crossing and
+        /// joining lines never add up into bright seams.</summary>
+        public static Mesh Build(GlowPattern pattern, float lineWidth)
+        {
+            float e = Extent;
+            var mesh = new Mesh { name = pattern.ToString() };
+            mesh.SetVertices(new List<Vector3> { new Vector3(-e, 0f, -e), new Vector3(-e, 0f, e), new Vector3(e, 0f, e), new Vector3(e, 0f, -e) });
+            mesh.SetUVs(0, new List<Vector2> { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) });
+            mesh.SetColors(new List<Color> { Color.white, Color.white, Color.white, Color.white });
+            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+            mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>Line coverage (0..1) for every pixel of a size x size image of the pattern. Where strokes
+        /// cross or join, the brightest one wins (never the sum), so the lines read as one clean drawing.</summary>
+        public static float[] Coverage(GlowPattern pattern, int size, float lineWidth)
+        {
+            var cov = new float[size * size];
+            float pxPerUnit = size / (2f * Extent);
+            float half = Mathf.Max(0.75f, lineWidth * 0.5f * pxPerUnit);
+            foreach (var s in Strokes(pattern).Items)
+            {
+                if (s.isCircle) RasterCircle(cov, size, ToPx(s.a, pxPerUnit), s.radius * pxPerUnit, half);
+                else RasterLine(cov, size, ToPx(s.a, pxPerUnit), ToPx(s.b, pxPerUnit), half);
+            }
+            return cov;
+        }
+
+        /// <summary>The pattern as a soft-edged single-channel texture with mipmaps.</summary>
+        public static Texture2D Texture(GlowPattern pattern, int size, float lineWidth)
+        {
+            var cov = Coverage(pattern, size, lineWidth);
+            var bytes = new byte[cov.Length];
+            for (int i = 0; i < cov.Length; i++) bytes[i] = (byte)Mathf.RoundToInt(Mathf.Clamp01(cov[i]) * 255f);
+            var tex = new Texture2D(size, size, TextureFormat.R8, true, true)
+            {
+                name = pattern + "Glow",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4
+            };
+            tex.SetPixelData(bytes, 0);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        static Vector2 ToPx(Vector2 p, float pxPerUnit) => new Vector2((p.x + Extent) * pxPerUnit, (p.y + Extent) * pxPerUnit);
+
+        static void Put(float[] cov, int size, int x, int y, float d, float half)
+        {
+            if ((uint)x >= (uint)size || (uint)y >= (uint)size) return;
+            float c = Mathf.Clamp01(half + 0.5f - d);
+            int i = y * size + x;
+            if (c > cov[i]) cov[i] = c;
+        }
+
+        // Only the pixels in a thin band around each stroke are visited, so even Metatron's 78 lines build quickly.
+        static void RasterCircle(float[] cov, int size, Vector2 c, float r, float half)
+        {
+            float outer = r + half + 1f, inner = r - half - 1f;
+            int y0 = Mathf.FloorToInt(c.y - outer), y1 = Mathf.CeilToInt(c.y + outer);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - c.y;
+                float xo = outer * outer - dy * dy;
+                if (xo < 0f) continue;
+                xo = Mathf.Sqrt(xo);
+                float xi = inner > 0f && inner * inner > dy * dy ? Mathf.Sqrt(inner * inner - dy * dy) : 0f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int a = Mathf.FloorToInt(c.x + side * xi);
+                    int b = Mathf.CeilToInt(c.x + side * xo);
+                    if (a > b) { int t = a; a = b; b = t; }
+                    for (int x = a; x <= b; x++)
+                    {
+                        float dx = x + 0.5f - c.x;
+                        float d = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - r);
+                        Put(cov, size, x, y, d, half);
+                    }
+                }
+            }
+        }
+
+        static void RasterLine(float[] cov, int size, Vector2 a, Vector2 b, float half)
+        {
+            Vector2 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            if (len2 < 1e-6f) return;
+            float pad = half + 1f;
+            int y0 = Mathf.FloorToInt(Mathf.Min(a.y, b.y) - pad), y1 = Mathf.CeilToInt(Mathf.Max(a.y, b.y) + pad);
+            float minX = Mathf.Min(a.x, b.x) - pad, maxX = Mathf.Max(a.x, b.x) + pad;
+            for (int y = y0; y <= y1; y++)
+            {
+                float py = y + 0.5f;
+                float x0 = minX, x1 = maxX;
+                if (Mathf.Abs(ab.y) > 1e-4f)
+                {
+                    // Where the centreline crosses this row, widened by the stroke's horizontal reach.
+                    float cx = a.x + (py - a.y) * ab.x / ab.y;
+                    float reach = pad * Mathf.Sqrt(len2) / Mathf.Abs(ab.y);
+                    x0 = Mathf.Max(x0, cx - reach);
+                    x1 = Mathf.Min(x1, cx + reach);
+                }
+                for (int x = Mathf.FloorToInt(x0); x <= Mathf.CeilToInt(x1); x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, py);
+                    float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+                    float d = Vector2.Distance(p, a + ab * t);
+                    Put(cov, size, x, y, d, half);
+                }
+            }
         }
 
         static Vector2 Polar(float r, float degrees)
@@ -99,51 +214,21 @@ namespace SoothingStack.Fx
             return new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
         }
 
-        /// <summary>Turns 2D strokes into thin flat quads lying in the XZ plane.</summary>
-        sealed class StrokeBuilder
+        /// <summary>A pattern as a list of strokes: circles and straight lines.</summary>
+        public sealed class StrokeSet
         {
-            readonly float halfWidth;
-            readonly List<Vector3> verts = new List<Vector3>();
-            readonly List<int> tris = new List<int>();
-
-            public StrokeBuilder(float width) => halfWidth = width * 0.5f;
-
-            public void Circle(Vector2 centre, float radius)
+            public struct Stroke
             {
-                for (int i = 0; i < CircleSegments; i++)
-                {
-                    // Overlap each segment slightly so the ring has no visible seams.
-                    float a0 = (i - 0.1f) / CircleSegments * 360f;
-                    float a1 = (i + 1.1f) / CircleSegments * 360f;
-                    Line(centre + Polar(radius, a0), centre + Polar(radius, a1));
-                }
+                public bool isCircle;
+                public Vector2 a, b;
+                public float radius;
             }
 
-            public void Line(Vector2 a, Vector2 b)
-            {
-                Vector2 dir = b - a;
-                if (dir.sqrMagnitude < 1e-8f) return;
-                Vector2 n = new Vector2(-dir.y, dir.x).normalized * halfWidth;
-                int start = verts.Count;
-                verts.Add(new Vector3(a.x - n.x, 0f, a.y - n.y));
-                verts.Add(new Vector3(a.x + n.x, 0f, a.y + n.y));
-                verts.Add(new Vector3(b.x + n.x, 0f, b.y + n.y));
-                verts.Add(new Vector3(b.x - n.x, 0f, b.y - n.y));
-                tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
-                tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
-            }
+            public readonly List<Stroke> Items = new List<Stroke>();
 
-            public Mesh ToMesh()
-            {
-                var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                mesh.SetVertices(verts);
-                var colors = new Color[verts.Count];
-                for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
-                mesh.SetColors(colors);
-                mesh.SetTriangles(tris, 0);
-                mesh.RecalculateBounds();
-                return mesh;
-            }
+            public void Circle(Vector2 centre, float radius) => Items.Add(new Stroke { isCircle = true, a = centre, radius = radius });
+
+            public void Line(Vector2 a, Vector2 b) => Items.Add(new Stroke { a = a, b = b });
         }
     }
 }

@@ -118,7 +118,7 @@ namespace SoothingStack.Tests
                 if (game.IsGameOver) Call("OnTap"); // start again
                 if (game.AwaitingMissChoice) game.KeepGoingAfterMisses();
                 // A player turns back to a coloured face if a turn lands on a locked one.
-                if (!game.UpFaceUnlocked && t >= nextFix)
+                if (!game.StackFaceUnlocked && t >= nextFix)
                 {
                     Call("OnTurned", new Vector2Int(Random.value < 0.5f ? 1 : -1, Random.value < 0.5f ? 1 : 0));
                     nextFix = t + 0.8f;
@@ -162,6 +162,46 @@ namespace SoothingStack.Tests
             Assert.Less(memEnd - memStart, 300L * 1048576, "memory must not run away: " + report);
             Assert.Less(meshesEnd - meshesStart, 2000, "meshes must not pile up: " + report);
             Assert.Less(materialsEnd - materialsStart, 2000, "materials must not pile up: " + report);
+        }
+
+        [UnityTest]
+        public IEnumerator OrbitingToTheSide_StacksOnTheSideFace_WhileTheCubeTurns()
+        {
+            Time.timeScale = 2f;
+            var rig = Object.FindAnyObjectByType<CameraRig>();
+            // Orbit down to a few degrees above the horizon: the side face toward the camera comes into play.
+            float k = 240f / Mathf.Max(1f, Screen.width);
+            Call("OnOrbited", new Vector2(0f, (rig.BasePitch - 5f) / k));
+            float start = Time.time;
+            while (game.StackFace == 0 && Time.time - start < 5f) yield return null;
+            int side = game.StackFace;
+            Assert.AreNotEqual(0, side, "a side face should be in play");
+            Call("DebugUnlockNextFace");
+            Call("DebugUnlockNextFace");
+            Call("DebugUnlockNextFace");
+            Call("DebugUnlockNextFace");
+            Call("DebugUnlockNextFace");
+
+            int sf = -1;
+            start = Time.time;
+            int scoreBefore = game.Score;
+            while (game.Score == scoreBefore && Time.time - start < 20f)
+            {
+                var cur = typeof(MonolithGame).GetField("current", Any).GetValue(game) as SlidingBlock;
+                sf = (int)typeof(MonolithGame).GetField("sliderFace", Any).GetValue(game);
+                if (cur != null && cur.enabled && !Dropping && sf == side && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) < 0.1f)
+                {
+                    Call("OnTap");
+                    // Turning during the fall is allowed now; the block still lands on its own face.
+                    Call("OnTurned", new Vector2Int(1, 0));
+                }
+                yield return null;
+            }
+            Assert.AreEqual(scoreBefore + 1, game.Score, "the block should land on the side face");
+            Assert.AreEqual(side, sf);
+            var faces = (System.Array)typeof(MonolithGame).GetField("faces", Any).GetValue(game);
+            object fs = faces.GetValue(side);
+            Assert.AreEqual(1, (int)fs.GetType().GetField("count").GetValue(fs), "it stacked on the side face, not the top");
         }
 
         [UnityTest]

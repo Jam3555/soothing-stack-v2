@@ -17,10 +17,11 @@ namespace SoothingStack.Core
         /// <summary>Total hue drift over the gradient (a subtle rainbow, about a seventh of the wheel).</summary>
         public const float HueDrift = 0.14f;
 
-        public const float BottomSaturation = 0.5f;
-        public const float TopSaturation = 0.13f;
-        public const float BottomValue = 0.8f;
-        public const float TopValue = 0.98f;
+        // Light pastels: a soft wash of colour over pale stone, never dark or heavy (playtest round 9).
+        public const float BottomSaturation = 0.3f;
+        public const float TopSaturation = 0.08f;
+        public const float BottomValue = 0.94f;
+        public const float TopValue = 1f;
 
         /// <summary>0 at a face's first layer, 1 at GradientLayers and beyond.</summary>
         public static float Height(int layer) => Mathf.Clamp01(layer / (float)(GradientLayers - 1));

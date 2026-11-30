@@ -31,10 +31,16 @@ namespace SoothingStack.Fx
         [Tooltip("Ghost patterns kept on the monolith at once. Past this the oldest fade away gently.")]
         [SerializeField] int maxGhosts = 60;
 
+        [Tooltip("Pixels across each pattern's texture.")]
+        [SerializeField] int textureSize = 1024;
+
         readonly Dictionary<GlowPattern, Mesh> meshes = new Dictionary<GlowPattern, Mesh>();
+        readonly Dictionary<GlowPattern, Material> materials = new Dictionary<GlowPattern, Material>();
         readonly Queue<GlowBurst> ghosts = new Queue<GlowBurst>();
 
         public int MaxGhosts => maxGhosts;
+        /// <summary>The additive glow material (also used for the face halos).</summary>
+        public Material GlowMaterial => glowMaterial;
 
         void Awake()
         {
@@ -44,6 +50,18 @@ namespace SoothingStack.Fx
                 if (shader != null) glowMaterial = new Material(shader);
                 else Debug.LogWarning("[SacredGeometryFx] Glow shader not found: success visuals are off.");
             }
+            // Draw the patterns up front so the first perfect never hitches.
+            if (glowMaterial != null)
+                foreach (GlowPattern p in System.Enum.GetValues(typeof(GlowPattern))) Prepare(p);
+        }
+
+        void Prepare(GlowPattern pattern)
+        {
+            if (meshes.ContainsKey(pattern)) return;
+            meshes[pattern] = SacredGeometry.Build(pattern, lineWidth);
+            var mat = new Material(glowMaterial) { name = "Glow_" + pattern };
+            mat.SetTexture("_MainTex", SacredGeometry.Texture(pattern, textureSize, lineWidth));
+            materials[pattern] = mat;
         }
 
         /// <summary>Plays the visuals for every success cue in the list, on the plane of <paramref name="parent"/>.
@@ -106,11 +124,8 @@ namespace SoothingStack.Fx
                    float seconds, float spinDegrees, float brightness)
         {
             if (glowMaterial == null || parent == null) return;
-            if (!meshes.TryGetValue(pattern, out var mesh))
-            {
-                mesh = SacredGeometry.Build(pattern, lineWidth);
-                meshes[pattern] = mesh;
-            }
+            Prepare(pattern);
+            var mesh = meshes[pattern];
 
             var go = new GameObject("Glow_" + pattern);
             go.transform.SetParent(parent, false);
@@ -118,7 +133,7 @@ namespace SoothingStack.Fx
             go.transform.localRotation = Quaternion.Euler(0f, StartYaw(spinDegrees), 0f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = glowMaterial;
+            mr.sharedMaterial = materials[pattern];
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
