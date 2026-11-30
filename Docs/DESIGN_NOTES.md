@@ -142,3 +142,9 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Sacred geometry always plays at the centre of the face plane (not over the block's offset), and every pattern comes to rest at the face's own angle, so the permanent ghosts stack up in one clean, aligned column.
 - Glow colour follows the stack height: white at the bottom, through lavender to purple by layer 30 (BlockPalette.Glow). Layered bursts use a paler shade of the same colour inside.
 - Zen fail option: 5 misses in a row brings up "Start over / Keep going" (MonolithGame.zenMissLimit, 0 turns it off). No new block until the player picks. A landed block resets the count. Challenge is unchanged.
+
+## Round 8: faster bloom, 5% ghost within 5 s
+
+- Glow brightness and opacity now follow separate curves (GlowEnvelope.Boost and Alpha).
+- Bloom: full HDR flash for 0.5 s with the chime, then gone by 1.5 s (colour drops to 0.5, under URP bloom's soft knee, so zero bloom).
+- Lines: fully visible until the bloom has gone, then ease down to a 5% ghost. Perfect settles at 3.5 s, combo 4 s, milestone 4.5 s, super 5 s; nothing takes longer than 5 s. The ghost stays (R2).

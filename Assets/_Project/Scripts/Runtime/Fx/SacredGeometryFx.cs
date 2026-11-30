@@ -15,11 +15,12 @@ namespace SoothingStack.Fx
         [SerializeField] float intensity = 4f;
         [SerializeField] float lineWidth = 0.035f;
 
-        // How long each burst blooms and holds before settling into its faint ghost (the ghost then lasts GhostSeconds).
-        public const float PerfectSeconds = 5f;
-        public const float ComboSeconds = 8f;
-        public const float MilestoneSeconds = 11f;
-        public const float SuperSeconds = 14f;
+        // Seconds from the chime until the pattern has settled into its faint ghost. The bloom is gone long before
+        // that (GlowEnvelope.BloomEndSeconds); every burst has settled within 5 s.
+        public const float PerfectSeconds = 3.5f;
+        public const float ComboSeconds = 4f;
+        public const float MilestoneSeconds = 4.5f;
+        public const float SuperSeconds = 5f;
 
         // Fixed sizes in cube units (a face is 3 wide): the glow never shrinks with a narrowed block.
         public const float PerfectRadius = 3f;
@@ -121,9 +122,8 @@ namespace SoothingStack.Fx
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
-            Color glow = tint * (intensity * brightness);
             var burst = go.AddComponent<GlowBurst>();
-            burst.Begin(glow, radius * 0.75f, radius, seconds, spinDegrees);
+            burst.Begin(tint, intensity * brightness, radius * 0.75f, radius, seconds, spinDegrees);
             KeepGhost(burst);
         }
     }
@@ -136,16 +136,18 @@ namespace SoothingStack.Fx
         MeshRenderer mr;
         MaterialPropertyBlock block;
         Color colour;
+        float peak;
         float from, to, seconds, spin, t;
         float retireT = -1f;
         const float RetireSeconds = 2.5f;
         Quaternion startRotation;
 
-        public void Begin(Color hdrColour, float fromRadius, float toRadius, float duration, float spinDegrees)
+        public void Begin(Color tint, float peakBoost, float fromRadius, float toRadius, float duration, float spinDegrees)
         {
             mr = GetComponent<MeshRenderer>();
             block = new MaterialPropertyBlock();
-            colour = hdrColour;
+            colour = tint;
+            peak = peakBoost;
             from = fromRadius;
             to = toRadius;
             seconds = Mathf.Max(0.1f, duration);
@@ -172,7 +174,7 @@ namespace SoothingStack.Fx
                     Destroy(gameObject);
                     return;
                 }
-                var c = colour;
+                var c = colour * GlowEnvelope.NoBloomLevel;
                 c.a = GlowEnvelope.GhostAlpha * (1f - Mathf.SmoothStep(0f, 1f, retireT));
                 block.SetColor(ColorId, c);
                 mr.SetPropertyBlock(block);
@@ -197,31 +199,52 @@ namespace SoothingStack.Fx
             transform.localScale = Vector3.one * Mathf.Lerp(from, to, GlowEnvelope.Growth(t));
             // Turns gently while it shines, then rests.
             transform.localRotation = startRotation * Quaternion.Euler(0f, spin * t, 0f);
-            var c = colour;
+            // Brightness (HDR, what bloom feeds on) and opacity follow separate curves: the bloom is gone in about
+            // a second and a half, while the lines themselves ease down to a faint ghost.
+            var c = colour * GlowEnvelope.Boost(elapsed, peak);
             c.a = GlowEnvelope.Alpha(elapsed, seconds);
             block.SetColor(ColorId, c);
             mr.SetPropertyBlock(block);
         }
     }
 
-    /// <summary>Timing curves for a glow burst: bloom in, hold, then ease down to a faint ghost that stays.
-    /// Pure maths so it can be tested.</summary>
+    /// <summary>Timing curves for a glow burst. Two separate curves: the HDR boost (bloom) flashes and is gone
+    /// within about 1.5 s, and the opacity eases the lines down to a 5% ghost by the end of the burst (5 s at most),
+    /// which then stays. Pure maths so it can be tested.</summary>
     public static class GlowEnvelope
     {
-        public const float BloomInSeconds = 0.4f;
-        /// <summary>Share of the burst held at full brightness before it eases down.</summary>
-        public const float HoldFraction = 0.45f;
-        /// <summary>Brightness of the ghost the burst leaves behind (below the bloom threshold: faint and see-through).</summary>
-        public const float GhostAlpha = 0.14f;
+        public const float BloomInSeconds = 0.25f;
+        /// <summary>Full bloom holds this long after it has bloomed in.</summary>
+        public const float BloomHoldSeconds = 0.25f;
+        /// <summary>By this time the bloom is completely gone.</summary>
+        public const float BloomEndSeconds = 1.5f;
+        /// <summary>Colour multiplier once the bloom has gone: low enough that URP bloom (threshold 1, soft knee
+        /// from 0.5) picks up nothing from the lines.</summary>
+        public const float NoBloomLevel = 0.5f;
+        /// <summary>Longest a burst takes to settle into its ghost.</summary>
+        public const float MaxSettleSeconds = 5f;
+        /// <summary>Opacity of the ghost the burst leaves behind.</summary>
+        public const float GhostAlpha = 0.05f;
 
+        /// <summary>HDR colour multiplier: <paramref name="peak"/> while it blooms, falling to NoBloomLevel by BloomEndSeconds.</summary>
+        public static float Boost(float elapsed, float peak)
+        {
+            float fadeStart = BloomInSeconds + BloomHoldSeconds;
+            if (elapsed <= fadeStart) return peak;
+            if (elapsed >= BloomEndSeconds) return NoBloomLevel;
+            return Mathf.Lerp(peak, NoBloomLevel, Mathf.SmoothStep(0f, 1f, (elapsed - fadeStart) / (BloomEndSeconds - fadeStart)));
+        }
+
+        /// <summary>Opacity: fades in with the bloom, holds until the bloom has gone, then eases down to GhostAlpha
+        /// by the end of the burst (capped at MaxSettleSeconds).</summary>
         public static float Alpha(float elapsed, float burst)
         {
             if (burst <= 0f || elapsed <= 0f) return 0f;
             if (elapsed < BloomInSeconds) return elapsed / BloomInSeconds;
-            float holdEnd = Mathf.Max(BloomInSeconds, burst * HoldFraction);
-            if (elapsed <= holdEnd) return 1f;
-            if (elapsed < burst)
-                return Mathf.Lerp(1f, GhostAlpha, Mathf.SmoothStep(0f, 1f, (elapsed - holdEnd) / (burst - holdEnd)));
+            float end = Mathf.Clamp(burst, BloomEndSeconds + 0.5f, MaxSettleSeconds);
+            if (elapsed <= BloomEndSeconds) return 1f;
+            if (elapsed < end)
+                return Mathf.Lerp(1f, GhostAlpha, Mathf.SmoothStep(0f, 1f, (elapsed - BloomEndSeconds) / (end - BloomEndSeconds)));
             // The ghost stays on the monolith (ruling R2).
             return GhostAlpha;
         }

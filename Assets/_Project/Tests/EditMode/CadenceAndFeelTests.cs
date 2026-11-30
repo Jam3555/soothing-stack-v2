@@ -44,12 +44,27 @@ namespace SoothingStack.Tests
         {
             float burst = SacredGeometryFx.PerfectSeconds;
             Assert.AreEqual(0f, GlowEnvelope.Alpha(0f, burst));
-            Assert.AreEqual(1f, GlowEnvelope.Alpha(burst * 0.4f, burst));
-            Assert.That(GlowEnvelope.Alpha(burst * 0.75f, burst), Is.InRange(0.15f, 0.95f));
+            Assert.AreEqual(1f, GlowEnvelope.Alpha(1f, burst));
+            Assert.That(GlowEnvelope.Alpha(burst * 0.75f, burst), Is.InRange(0.06f, 0.95f));
             Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst, burst), 1e-4f);
-            Assert.That(GlowEnvelope.GhostAlpha, Is.InRange(0.05f, 0.25f));
+            Assert.AreEqual(0.05f, GlowEnvelope.GhostAlpha, 1e-4f, "the ghost is about 5% opacity");
             // Ruling R2: the ghost does not fade away.
             Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst + 600f, burst), 1e-4f);
+        }
+
+        [Test]
+        public void Bloom_FadesMuchFasterThanTheLines()
+        {
+            const float peak = 4f;
+            Assert.AreEqual(peak, GlowEnvelope.Boost(0.3f, peak), 1e-4f, "full bloom with the chime");
+            Assert.Less(GlowEnvelope.Boost(1f, peak), peak);
+            Assert.AreEqual(GlowEnvelope.NoBloomLevel, GlowEnvelope.Boost(GlowEnvelope.BloomEndSeconds, peak), 1e-4f);
+            Assert.LessOrEqual(GlowEnvelope.NoBloomLevel, 0.5f, "below the bloom soft knee: zero bloom");
+            Assert.LessOrEqual(GlowEnvelope.BloomEndSeconds, 2f);
+            // When the bloom is gone the lines are still fully visible; they fade after.
+            Assert.AreEqual(1f, GlowEnvelope.Alpha(GlowEnvelope.BloomEndSeconds, SacredGeometryFx.PerfectSeconds), 1e-4f);
+            // The ghost never blooms.
+            Assert.AreEqual(GlowEnvelope.NoBloomLevel, GlowEnvelope.Boost(600f, peak), 1e-4f);
         }
 
         [TestCase(10, 60, 0)]
@@ -61,10 +76,13 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void Glow_LingersWithTheChimes()
+        public void Glow_GrowsWithTheEvent_ButSettlesWithinFiveSeconds()
         {
-            // Perfect chime ~3 s; CeleChime and SuperCeleChime ring 11-15 s.
-            Assert.GreaterOrEqual(SacredGeometryFx.PerfectSeconds, 4f);
+            Assert.LessOrEqual(SacredGeometryFx.SuperSeconds, GlowEnvelope.MaxSettleSeconds);
+            Assert.AreEqual(5f, GlowEnvelope.MaxSettleSeconds);
+            foreach (float s in new[] { SacredGeometryFx.PerfectSeconds, SacredGeometryFx.SuperSeconds, 14f })
+                Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(5f, s), 1e-4f, $"burst {s}s is a ghost by 5 s");
+            Assert.GreaterOrEqual(SacredGeometryFx.PerfectSeconds, 3f);
             Assert.Greater(SacredGeometryFx.ComboSeconds, SacredGeometryFx.PerfectSeconds);
             Assert.Greater(SacredGeometryFx.MilestoneSeconds, SacredGeometryFx.ComboSeconds);
             Assert.Greater(SacredGeometryFx.SuperSeconds, SacredGeometryFx.MilestoneSeconds);
