@@ -90,3 +90,11 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - **Gravity:** falling pieces are pulled firmly (2.5 g, the same as the placed block's drop) straight inward along the normal of the face they came from, which is straight down while that face is on top.
   - Pieces that land on the cube or a stack weld on.
   - Pieces that miss the cube fall on into space and fade away.
+
+## Playtest round 4: rubbing and lingering glow (2026-11-30)
+- **Rubbing:** the sliding block now sits flush on the stack (no hover gap), as in v1, so it visibly scrapes across the block below while the stone rub loop plays. A drop lands at once, with no fall.
+  - A cut-off overhang starts a hair (0.03) outward so it falls clear instead of welding to the stack's side.
+- **Glow size:** fixed, whatever the block's size, and larger than a face: perfect radius 3, combo 3.8, 15-block milestone 4.6, 60-block milestone 6.
+- **Glow strength:** brighter lines (HDR 4, thicker strokes) and a wider bloom (threshold 1.0, intensity 1.1, scatter 0.75).
+- **Glow timing:** each burst blooms in over 0.4 s, holds for 45%, then eases down to a faint see-through ghost (14% brightness, below the bloom threshold). The ghost stays where it was earned and fades out over 15 s.
+  - Burst lengths are perfect 5 s, combo 8 s, 15-block milestone 11 s, 60-block milestone 14 s.

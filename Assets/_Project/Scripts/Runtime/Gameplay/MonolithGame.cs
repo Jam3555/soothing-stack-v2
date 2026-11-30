@@ -31,7 +31,8 @@ namespace SoothingStack.Gameplay
         [Header("Shape")]
         [SerializeField] float layerHeight = 0.5f;
         [SerializeField] float coreSize = 3f;
-        [SerializeField] float hoverHeight = 0.35f;
+        [Tooltip("Gap between the sliding block and the stack. 0 = v1 style: it slides flush on the stack and rubs.")]
+        [SerializeField] float hoverHeight = 0f;
 
         [Header("Feel")]
         [Tooltip("Units per second a block slides across the face (v1: 1).")]
@@ -399,14 +400,13 @@ namespace SoothingStack.Gameplay
             int scoreAtPlace = Score;
             Color tint = FaceColour(sliderFace, 0);
             Vector3 topLocal = new Vector3(newCenter.x, fs.topY + 0.03f, newCenter.y);
-            float footprint = Mathf.Max(newSize.x, newSize.y) * 0.5f;
 
             StartCoroutine(DropUnderGravity(block, finalPos, () =>
             {
                 block.GetComponent<Collider>().enabled = true;
                 audioOut.Play(plan, pitch, PerfectStreak);
                 // Glowing geometry plays from the same success cues as the chimes, so it never shows on a chop.
-                fx.Play(plan.Success, fs.root, topLocal, tint, footprint);
+                fx.Play(plan.Success, fs.root, topLocal, tint);
                 dropping = false;
                 cube.Locked = false;
                 if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
@@ -469,7 +469,7 @@ namespace SoothingStack.Gameplay
             yield return new WaitForSeconds(0.5f);
             CuePlan plan = CuePlanner.ForMilestone(blockCount, superMilestoneEvery);
             audioOut.Play(plan, 1f, PerfectStreak);
-            fx.Play(plan.Success, faceRoot, topLocal, tint, coreSize * 0.5f);
+            fx.Play(plan.Success, faceRoot, topLocal, tint);
             rig?.PlayMilestoneOrbit();
         }
 
@@ -545,9 +545,11 @@ namespace SoothingStack.Gameplay
 
         void SpawnOverhang(FaceStack fs, DropResult result, bool alongX, float hoverY, Material mat, float pitch)
         {
+            // A hair's gap outward, so the cut piece falls clear of the stack instead of welding to its side at once.
+            float outward = Mathf.Sign(result.Overhang.Center - result.Placed.Center) * 0.03f;
             Vector3 localPos = alongX
-                ? new Vector3(result.Overhang.Center, hoverY, fs.topCenter.y)
-                : new Vector3(fs.topCenter.x, hoverY, result.Overhang.Center);
+                ? new Vector3(result.Overhang.Center + outward, hoverY, fs.topCenter.y)
+                : new Vector3(fs.topCenter.x, hoverY, result.Overhang.Center + outward);
             Vector3 scale = alongX
                 ? new Vector3(result.Overhang.Size, layerHeight, fs.topSize.y)
                 : new Vector3(fs.topSize.x, layerHeight, result.Overhang.Size);

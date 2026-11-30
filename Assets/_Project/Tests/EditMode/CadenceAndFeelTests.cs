@@ -40,24 +40,57 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void Glow_HoldsFullBright_ThenFadesToNothing()
+        public void Glow_HoldsFullBright_ThenLeavesAFaintGhost_ThatFadesOver15Seconds()
         {
-            float total = SacredGeometryFx.PerfectSeconds;
-            Assert.AreEqual(0f, GlowEnvelope.Alpha(0f, total));
-            Assert.AreEqual(1f, GlowEnvelope.Alpha(total * 0.3f, total));
-            float mid = GlowEnvelope.Alpha(total * 0.7f, total);
-            Assert.That(mid, Is.InRange(0.05f, 0.95f));
-            Assert.AreEqual(0f, GlowEnvelope.Alpha(total, total));
+            float burst = SacredGeometryFx.PerfectSeconds;
+            Assert.AreEqual(0f, GlowEnvelope.Alpha(0f, burst));
+            Assert.AreEqual(1f, GlowEnvelope.Alpha(burst * 0.4f, burst));
+            Assert.That(GlowEnvelope.Alpha(burst * 0.75f, burst), Is.InRange(0.15f, 0.95f));
+            // End of the burst: a faint ghost, not gone.
+            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst, burst), 1e-4f);
+            Assert.That(GlowEnvelope.GhostAlpha, Is.InRange(0.05f, 0.25f));
+            // Still faintly there late in the ghost, gone at 15 s.
+            Assert.Greater(GlowEnvelope.Alpha(burst + 12f, burst), 0f);
+            Assert.AreEqual(15f, GlowEnvelope.GhostSeconds);
+            Assert.AreEqual(0f, GlowEnvelope.Alpha(burst + 15f, burst));
+            Assert.AreEqual(burst + 15f, GlowEnvelope.Lifetime(burst));
         }
 
         [Test]
         public void Glow_LingersWithTheChimes()
         {
             // Perfect chime ~3 s; CeleChime and SuperCeleChime ring 11-15 s.
-            Assert.GreaterOrEqual(SacredGeometryFx.PerfectSeconds, 3f);
+            Assert.GreaterOrEqual(SacredGeometryFx.PerfectSeconds, 4f);
             Assert.Greater(SacredGeometryFx.ComboSeconds, SacredGeometryFx.PerfectSeconds);
             Assert.Greater(SacredGeometryFx.MilestoneSeconds, SacredGeometryFx.ComboSeconds);
             Assert.Greater(SacredGeometryFx.SuperSeconds, SacredGeometryFx.MilestoneSeconds);
+        }
+
+        [Test]
+        public void Glow_IsAFixedSize_LargerThanAFace()
+        {
+            // A face is 3 wide (half-width 1.5); the glow never shrinks with the block.
+            Assert.GreaterOrEqual(SacredGeometryFx.PerfectRadius, 3f);
+            Assert.Greater(SacredGeometryFx.ComboRadius, SacredGeometryFx.PerfectRadius);
+            Assert.Greater(SacredGeometryFx.MilestoneRadius, SacredGeometryFx.ComboRadius);
+            Assert.Greater(SacredGeometryFx.SuperRadius, SacredGeometryFx.MilestoneRadius);
+        }
+
+        [Test]
+        public void Slider_SitsFlushOnTheStack_SoItRubs()
+        {
+            var go = new GameObject("game-test");
+            try
+            {
+                var game = go.AddComponent<SoothingStack.Gameplay.MonolithGame>();
+                var f = typeof(SoothingStack.Gameplay.MonolithGame).GetField("hoverHeight",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                Assert.AreEqual(0f, (float)f.GetValue(game));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
 
         [Test]

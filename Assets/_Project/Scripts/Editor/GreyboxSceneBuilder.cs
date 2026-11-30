@@ -169,10 +169,11 @@ namespace SoothingStack.EditorTools
                 bloom.name = "Bloom";
                 AssetDatabase.AddObjectToAsset(bloom, profile);
             }
-            // Soft halo that keeps the line pattern readable (a stronger bloom washed it into a white flash).
-            bloom.threshold.Override(1.1f);
-            bloom.intensity.Override(0.55f);
-            bloom.scatter.Override(0.55f);
+            // Wide halo for the bright lines. The fixed-size patterns are spread out, so it no longer washes into a blob;
+            // the faint ghosts sit below the threshold and stay crisp.
+            bloom.threshold.Override(1.0f);
+            bloom.intensity.Override(1.1f);
+            bloom.scatter.Override(0.75f);
             EditorUtility.SetDirty(bloom);
             EditorUtility.SetDirty(profile);
             return profile;
