@@ -5,7 +5,7 @@ Living design notes. Ruling ids (A1, B4, ...) refer to the rulings sheet confirm
 ## Project
 - Fresh **Unity 6000.6.9f1 URP** project (A1/A2). v1 (`F:\SoothingStack`) is the source to port from; `F:\SoothingStack_OG` (the original template) is a read-only reference.
 - Android package id: `com.datacrafttechnologies.soothingstackasmr` (A10). v2 replaces v1 on the store.
-- **Public** repo `ounick/soothing-stack-v2`, default branch `main` (A3–A8). **No paid third-party packs** (Hovl Studio, FX_UI, etc.): all VFX, materials and environments are original.
+- **Public** repo `Jam3555/soothing-stack-v2` (James's own account; this supersedes ounick in A4), default branch `main` (A3–A8). **No paid third-party packs** (Hovl Studio, FX_UI, etc.): all VFX, materials and environments are original.
 - Git LFS is for binaries only. Scenes, prefabs, materials, assets and animations stay as plain text (A7).
 - Packages and dependencies come in only once v2 uses them (A9).
 
