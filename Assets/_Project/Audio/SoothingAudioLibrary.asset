@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 769d3291c37776d4595d37094f286cd1, type: 3}
+  m_Name: SoothingAudioLibrary
+  m_EditorClassIdentifier: SoothingStack.Runtime::SoothingStack.Audio.SoothingAudioLibrary
+  perfectChimes:
+  - {fileID: 8300000, guid: 48b47ee89e972c84d9cc4dfe1d06aafd, type: 3}
+  - {fileID: 8300000, guid: 6b08042ea83161b4090797ecf42a5f89, type: 3}
+  - {fileID: 8300000, guid: bec90bd0e0e61544883cc5e8b731501f, type: 3}
+  celebrationChimes:
+  - {fileID: 8300000, guid: 8d5de7a3e19b8f24f8ecabb8f0966494, type: 3}
+  - {fileID: 8300000, guid: 85cf54f4b4bcdfe409781f29c689e24b, type: 3}
+  - {fileID: 8300000, guid: 05fec4a8a2a7ef8488ea1a109236e607, type: 3}
+  - {fileID: 8300000, guid: 5924490f37402df4991d4e4e33b7abe6, type: 3}
+  superCelebrationChime: {fileID: 8300000, guid: 808df425750e9854bbc7065945d4c5ca, type: 3}
+  chopBreaks:
+  - {fileID: 8300000, guid: 61d96b5523ff6404b923e47100159115, type: 3}
+  - {fileID: 8300000, guid: 53b96161052fc5847a0bf67140833816, type: 3}
+  - {fileID: 8300000, guid: adea0269c8dc6ed43bec15bec0952bea, type: 3}
+  - {fileID: 8300000, guid: e7dc5959e8136c3469564bc6a29e9950, type: 3}
+  - {fileID: 8300000, guid: a9c75b55315d4a5408cf68573e72ed9e, type: 3}
+  - {fileID: 8300000, guid: 52b1c7b6c7fe8204c9e62f0748948559, type: 3}
+  - {fileID: 8300000, guid: c3b0c57a5793dc248ba1f1f1fb7e2934, type: 3}
+  debrisImpacts:
+  - {fileID: 8300000, guid: 48668b2dee10b2545a9073cbf756e14f, type: 3}
+  - {fileID: 8300000, guid: 39a9e4b19e3ded143b7282a338502e99, type: 3}
+  - {fileID: 8300000, guid: b8940a022a3bd704992ffe67767860f0, type: 3}
+  - {fileID: 8300000, guid: ce3b1a30848e7c44991b9a61cf9d9909, type: 3}
+  - {fileID: 8300000, guid: 9f95ec5243976d24f9b66e47cd593c4b, type: 3}
+  - {fileID: 8300000, guid: a9804eef14da44c418c9ef5ea49b10e5, type: 3}
+  - {fileID: 8300000, guid: 84b1dc77d87a57b49b0ea155cee79503, type: 3}
+  rubLoops:
+  - {fileID: 8300000, guid: c81e527772c60dc46be96364537e8b26, type: 3}
+  - {fileID: 8300000, guid: c1cb2eef8fb36f44299117df88c1986a, type: 3}
+  - {fileID: 8300000, guid: 7eab5c9a255956a4ba4263c83a339085, type: 3}
+  - {fileID: 8300000, guid: e6e6d0fcf5d20fb46bd2d985a7cb6e3f, type: 3}
+  music: {fileID: 8300000, guid: 0cf53bca754d27b4b90f01b301adf26f, type: 3}

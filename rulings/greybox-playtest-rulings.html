@@ -1,0 +1,183 @@
+<title>Greybox Playtest Rulings</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: single reading column, sticky progress bar, one card per question */
+:root{--bg:#f3f1ec;--fg:#1e1d1a;--mut:#6b675e;--line:#d6d1c5;--card:#fbfaf7;--acc:#5a4a9a;--accbg:#e6e1f4;--ok:#2f6b3a;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#15141a;--fg:#ece8f2;--mut:#a19cae;--line:#34313f;--card:#1d1b24;--acc:#b3a4f0;--accbg:#2c2640;--ok:#7fc58b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15141a;--fg:#ece8f2;--mut:#a19cae;--line:#34313f;--card:#1d1b24;--acc:#b3a4f0;--accbg:#2c2640;--ok:#7fc58b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Georgia,'Times New Roman',serif;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+main{max-width:760px;margin:0 auto}
+h1{font-size:1.6rem;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 20px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;z-index:2}
+.bar b{color:var(--acc)}
+h2{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:32px 0 10px}
+.q{background:var(--card);border:1px solid var(--line);padding:14px 16px;margin:0 0 12px}
+.q.done{border-left:4px solid var(--ok)}
+.q h3{font-size:1rem;margin:0 0 4px}
+.q p{margin:0 0 10px;color:var(--mut);font-size:.92rem}
+label.o{display:flex;gap:10px;align-items:flex-start;padding:6px 8px;cursor:pointer;min-width:0}
+label.o:hover{background:var(--accbg)}
+label.o input{margin-top:5px;flex:none}
+label.o span{min-width:0}
+.rec{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--acc);margin-left:6px;text-transform:uppercase;letter-spacing:.08em}
+input[type=text]{width:100%;margin-top:8px;padding:6px 8px;background:var(--bg);color:var(--fg);border:1px solid var(--line);font:inherit;font-size:.9rem}
+button{font:inherit;background:var(--acc);color:var(--bg);border:0;padding:8px 14px;cursor:pointer}
+button.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+textarea{width:100%;height:200px;background:var(--card);color:var(--fg);border:1px solid var(--line);font:.8rem ui-monospace,Menlo,Consolas,monospace;padding:8px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<main>
+<h1 id="title"></h1>
+<p class="sub" id="intro"></p>
+<div class="bar"><span>Answered <b id="n">0</b> / <b id="t">0</b></span><button id="copy2" class="alt">Copy rulings</button></div>
+<div id="root"></div>
+<h2>Result</h2>
+<textarea id="out" readonly aria-label="Rulings text"></textarea>
+<p><button id="copy">Copy rulings</button> <button id="reset" class="alt">Clear all</button> <span id="msg" class="sub"></span></p>
+</main>
+<script>
+/* ===================== CONFIG: edit this block only ===================== */
+var SHEET_TITLE   = "Greybox Playtest Rulings";
+var SHEET_INTRO   = "Soothing Stack v2 greybox (feat/monolith-greybox-core, c1e36a9). Play Builds\\Windows\\SoothingStack.exe first, then answer. Unanswered questions keep the recommended option, which for tuning means \"keep as is\". Use the note fields for anything specific, such as \"about half as fast\". Copy the result block at the bottom and paste it into chat.";
+var RESULT_HEADER = "RULINGS " + new Date().toISOString().slice(0,10) + " (greybox playtest)";
+var STORAGE_KEY   = "rulings-greybox-playtest-v1";
+var GROUPS = [
+  ["A. Audio and repo", [
+    {id:"A1", t:"Repo visibility and audio storage", d:"Jam3555/soothing-stack-v2 is public. Your purchased sounds can be shipped inside the game but shouldn't be posted as raw files in a public repo.",
+     o:["Stay public: commit my own sounds and music (Audio/Original); keep purchased sounds local only (Audio/V1, git-ignored)","Go private: commit all 27 sounds through Git LFS so any clone has full audio"], r:0},
+    {id:"A2", t:"Which sounds did you make yourself?", d:"Only matters if A1 is \"stay public\". Ticked groups get committed; anything unticked stays on this PC only.", m:1,
+     o:["ambient_1.mp3 (music)","break1 to break7 (chop breaks)","CinderBreak 1 to 7 (falling-piece impacts)","CeleChime1 to 4 and SuperCeleChime (celebrations)","Meditation_Power_Up 2, 3, 4 (perfect chimes)","BrickDrag_BW (sliding rub)"], r:-1},
+    {id:"A3", t:"Fresh clone without the purchased sounds", d:"Only matters if A1 is \"stay public\". What the game does when those files are missing.",
+     o:["Log a clear warning listing the missing files","Stay silent for those sounds"], r:0}
+  ]],
+  ["B. Drop feel", [
+    {id:"B1", t:"Fall speed of a dropped block", d:"Plain gravity at 2.5x normal, so a drop takes about 0.17 s.",
+     o:["Keep as is","Faster, snappier","Slower, heavier"], r:0},
+    {id:"B2", t:"Hover gap above the stack", d:"The sliding block floats 0.35 units above the top before you drop it.",
+     o:["Keep as is","Lower (closer to the stack)","Higher (longer fall)","No gap: slide directly on the stack"], r:0},
+    {id:"B3", t:"Landing weight", d:"Right now a landing stops dead with no sound, unless it's a chop or a perfect.",
+     o:["Keep as is","Add a soft stone thud on every landing","Add a tiny camera bump on landing","Both thud and camera bump"], r:0},
+    {id:"B4", t:"Slide speed", d:"Blocks cross the face at a constant 3.4 units per second.",
+     o:["Keep as is","Slower","Faster","Start slower and speed up gently with height"], r:0}
+  ]],
+  ["C. Cut-off pieces and misses", [
+    {id:"C1", t:"How falling pieces feel", d:"Heavy, zero-bounce concrete physics. Cut-off pieces and missed blocks stay whole.",
+     o:["Keep as is","Heavier: falls faster, rolls less","Lighter: a little tumble and roll"], r:0},
+    {id:"C2", t:"CinderBreak impact sounds per piece", d:"Each falling piece plays up to 2 impacts (for example hitting the stack edge, then the ground).",
+     o:["Keep 2","Only the first impact","Up to 3"], r:0},
+    {id:"C3", t:"Pieces piling up on the ground", d:"Up to 60 pieces stay on the ground; the oldest are removed after that.",
+     o:["Keep as is","Remove each piece a few seconds after it comes to rest","Fewer on the ground (about 20)"], r:0}
+  ]],
+  ["D. Sound balance", [
+    {id:"D1", t:"Music volume", d:"ambient_1 loops at 45%.",
+     o:["Keep 45%","Quieter (about 30%)","Louder (about 60%)","Off by default"], r:0},
+    {id:"D2", t:"Sliding rub loudness", d:"The BrickDrag rub plays at full volume while the block is over the stack.",
+     o:["Keep as is","Quieter","Louder"], r:0},
+    {id:"D3", t:"Chimes against breaks", d:"Both play at full volume.",
+     o:["Balanced as is","Chimes quieter","Breaks quieter"], r:0},
+    {id:"D4", t:"Pitch rise with height", d:"Falling-piece impacts rise from 0.8x to 1.5x pitch over 100 blocks, as in v1.",
+     o:["Keep as is","Subtler rise","Stronger rise","No pitch change"], r:0},
+    {id:"D5", t:"Chop break order", d:"break1 to break7 play in sequence, as in v1.",
+     o:["Keep in sequence","Random order"], r:0}
+  ]],
+  ["E. Core rotation and camera", [
+    {id:"E1", t:"90-degree turn speed", d:"The core takes about a quarter-second to settle after a swipe or arrow key.",
+     o:["Keep as is","Faster","Slower and smoother"], r:0},
+    {id:"E2", t:"Swipe direction", d:"Swiping right turns the core so its front face moves right.",
+     o:["Feels natural","Reverse it"], r:0},
+    {id:"E3", t:"Camera orbit at milestones", d:"A slow 360-degree orbit plays every 15 blocks.",
+     o:["Keep every 15","Only at 60-block super milestones","Remove it"], r:0}
+  ]],
+  ["F. Challenge and anything else", [
+    {id:"F1", t:"Perfect window", d:"Starts at 0.14 units and narrows to 0.08 by 60 blocks.",
+     o:["Keep as is","More forgiving","Tighter"], r:0},
+    {id:"F2", t:"Anything else?", d:"Use the note field for anything this sheet doesn't cover: looks, colours, feel, bugs.",
+     o:["Nothing else","See my note"], r:0}
+  ]]
+];
+/* ======================================================================== */
+
+document.getElementById("title").textContent = SHEET_TITLE;
+document.title = SHEET_TITLE;
+document.getElementById("intro").textContent = SHEET_INTRO;
+
+var S = {};
+try { S = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) {}
+var all = [];
+GROUPS.forEach(function (g) { g[1].forEach(function (q) { all.push(q); }); });
+var root = document.getElementById("root");
+function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) {} }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function blank(q) { return { a: q.m ? [] : null, n: "" }; }
+
+function build() {
+  root.innerHTML = "";
+  GROUPS.forEach(function (g) {
+    var h = document.createElement("h2"); h.textContent = g[0]; root.appendChild(h);
+    g[1].forEach(function (q) {
+      var d = document.createElement("div"); d.className = "q"; d.id = "q-" + q.id;
+      var s = S[q.id] || blank(q);
+      var html = "<h3>" + q.id + ". " + q.t + "</h3><p>" + q.d + "</p>";
+      q.o.forEach(function (o, i) {
+        var chk = q.m ? (s.a.indexOf(i) > -1) : (s.a === i);
+        html += '<label class="o"><input type="' + (q.m ? "checkbox" : "radio") + '" name="' + q.id +
+          '" value="' + i + '"' + (chk ? " checked" : "") + '><span>' + o +
+          (q.r === i ? '<span class="rec">recommended</span>' : "") + "</span></label>";
+      });
+      html += '<input type="text" id="note-' + q.id + '" placeholder="Note (optional)" aria-label="Note for ' + q.id +
+        '" value="' + esc(s.n || "") + '">';
+      d.innerHTML = html; root.appendChild(d);
+      d.addEventListener("change", function (e) {
+        if (e.target.type === "text") return;
+        var st = S[q.id] || blank(q), v = +e.target.value;
+        if (q.m) {
+          var i = st.a.indexOf(v);
+          if (e.target.checked && i < 0) st.a.push(v);
+          if (!e.target.checked && i > -1) st.a.splice(i, 1);
+        } else st.a = v;
+        S[q.id] = st; save(); upd();
+      });
+      d.querySelector("input[type=text]").addEventListener("input", function (e) {
+        var st = S[q.id] || blank(q); st.n = e.target.value; S[q.id] = st; save(); upd();
+      });
+    });
+  });
+}
+
+function upd() {
+  var c = 0, L = [RESULT_HEADER];
+  all.forEach(function (q) {
+    var s = S[q.id], el = document.getElementById("q-" + q.id), ok;
+    if (q.m) ok = !!s && (s.a.length > 0 || s.n.length > 0);
+    else ok = !!s && s.a !== null && s.a !== undefined;
+    if (ok) c++;
+    el.className = "q" + (ok ? " done" : "");
+    if (ok) {
+      var ans;
+      if (q.m) ans = s.a.length ? s.a.map(function (i) { return q.o[i]; }).join("; ") : "none";
+      else ans = q.o[s.a];
+      L.push(q.id + " " + q.t + ": " + ans + (s.n ? " | note: " + s.n : ""));
+    } else {
+      L.push(q.id + " " + q.t + ": (unanswered, use recommended)" + (s && s.n ? " | note: " + s.n : ""));
+    }
+  });
+  document.getElementById("n").textContent = c;
+  document.getElementById("t").textContent = all.length;
+  document.getElementById("out").value = L.join("\n");
+}
+
+function copy() {
+  var o = document.getElementById("out"), m = document.getElementById("msg");
+  function fb() { o.focus(); o.select(); m.textContent = "Selected. Press copy on your keyboard."; }
+  try { navigator.clipboard.writeText(o.value).then(function () { m.textContent = "Copied."; }, fb); } catch (e) { fb(); }
+}
+document.getElementById("copy").onclick = copy;
+document.getElementById("copy2").onclick = copy;
+document.getElementById("reset").onclick = function () {
+  S = {}; save(); build(); upd(); document.getElementById("msg").textContent = "Cleared.";
+};
+build(); upd();
+</script>

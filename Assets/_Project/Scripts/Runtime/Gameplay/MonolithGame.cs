@@ -1,0 +1,715 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using SoothingStack.Audio;
+using SoothingStack.Controls;
+using SoothingStack.Core;
+using SoothingStack.Fx;
+using UnityEngine;
+
+namespace SoothingStack.Gameplay
+{
+    public enum RunMode
+    {
+        /// <summary>No fail: a missed block falls away and the run continues.</summary>
+        Zen,
+        /// <summary>A miss (or the wrong face colour) ends the run. Continue hook comes later.</summary>
+        Challenge
+    }
+
+    /// <summary>
+    /// Greybox for the 360-degree cube. A six-sided cube floats at the centre with one coloured face to start.
+    /// Every 15 solid stacks another face unlocks with a new colour. Each incoming block takes the colour of
+    /// an unlocked face; the player drags the cube to bring that face to the top and stacks outward along its
+    /// normal. Blocks drop under plain gravity and land solid (no wobble). Overhangs are cut off and fall as
+    /// physics bricks. Each face's stack is worked out in that face's own frame, so the maths never changes.
+    /// </summary>
+    public class MonolithGame : MonoBehaviour
+    {
+        [SerializeField] Material blockMaterial;
+
+        [Header("Shape")]
+        [SerializeField] float layerHeight = 0.5f;
+        [SerializeField] float coreSize = 3f;
+        [SerializeField] float slideHalfRange = 4.6f;
+        [SerializeField] float hoverHeight = 0.35f;
+
+        [Header("Feel")]
+        [Tooltip("Units per second a block slides across the face (ruling B4: half the first greybox speed).")]
+        [SerializeField, Range(0.3f, 6f)] float blockSpeed = 1.7f;
+        [SerializeField] float perfectWindowStart = 0.14f;
+        [SerializeField] float perfectWindowMin = 0.08f;
+        [SerializeField] int blocksToMinWindow = 60;
+        [SerializeField] int comboEvery = 3;
+        [Tooltip("Solid stacks per milestone. Each milestone also unlocks the next face.")]
+        [SerializeField] int faceUnlockEvery = 15;
+        [SerializeField] int superMilestoneEvery = 60;
+        [Tooltip("Multiplier on Physics.gravity for the scripted drop of a placed block.")]
+        [SerializeField] float dropGravityScale = 2.5f;
+
+        [Header("Debris")]
+        [Tooltip("Density used for falling bricks (concrete is about 2.4).")]
+        [SerializeField] float brickDensity = 2.4f;
+        [Tooltip("A falling piece that drops further than this breaks apart when it lands (ruling C1).")]
+        [SerializeField] float breakFallDistance = 3f;
+        [Tooltip("Pull toward the centre of the cube, as a multiple of normal gravity.")]
+        [SerializeField] float radialGravityScale = 1.5f;
+        [Tooltip("Pieces in flight at once; the oldest are removed past this.")]
+        [SerializeField] int maxLoosePieces = 90;
+        [Tooltip("Pieces stuck to the cube. They stay for the whole run unless there are more than this.")]
+        [SerializeField] int maxWeldedPieces = 200;
+
+        [Header("Mode")]
+        [SerializeField] RunMode mode = RunMode.Zen;
+
+        class FaceStack
+        {
+            public Transform root;
+            public Renderer plate;
+            public Vector2 topCenter;
+            public Vector2 topSize;
+            public float topY;
+            public int count;
+            public bool unlocked;
+        }
+
+        MonolithAudio audioOut;
+        PointerDragInput input;
+        CameraRig rig;
+
+        MonolithCube cube;
+        SacredGeometryFx fx;
+        readonly Queue<DebrisPiece> welded = new Queue<DebrisPiece>();
+        Transform debrisRoot;
+        FaceStack[] faces;
+
+        MonolithStructure structure;
+        SlidingBlock current;
+        int currentColour;
+        int sliderFace = -1;
+        bool dropping;
+        bool tapQueued;
+        float tapQueuedAt;
+        int debugUnlocks;
+        int forcedNextColour = -1;
+
+        public RunMode Mode => mode;
+        public int Score => structure != null ? structure.Count : 0;
+        public int Best { get; private set; }
+        public int PerfectStreak { get; private set; }
+        public int MatchBonus { get; private set; }
+        public bool IsGameOver { get; private set; }
+        public bool EndedByPlayer { get; private set; }
+        public string LastEvent { get; private set; } = "";
+        public int UnlockedFaces { get; private set; }
+        public float PerfectWindow => StackSlicer.PerfectWindowFor(Score, perfectWindowStart, perfectWindowMin, blocksToMinWindow);
+        public int FaceUnlockEvery => faceUnlockEvery;
+        public bool AllFacesUnlocked => UnlockedFaces >= CubeFaces.Count;
+        /// <summary>Solid stacks placed toward the next face unlock.</summary>
+        public int ProgressToNextFace => faceUnlockEvery > 0 ? Score % faceUnlockEvery : 0;
+        public bool HasIncoming => current != null;
+        public int IncomingColourIndex => currentColour;
+        public int UpFace => cube != null ? cube.UpFace : 0;
+        public bool UpFaceUnlocked => faces != null && faces[UpFace].unlocked;
+
+        void Awake()
+        {
+            audioOut = GetOrAdd<MonolithAudio>(gameObject);
+            input = GetOrAdd<PointerDragInput>(gameObject);
+            GetOrAdd<GreyboxHud>(gameObject);
+            fx = GetOrAdd<SacredGeometryFx>(gameObject);
+
+            var cam = Camera.main;
+            if (cam != null) rig = GetOrAdd<CameraRig>(cam.gameObject);
+
+            if (blockMaterial == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit");
+                blockMaterial = new Material(shader != null ? shader : Shader.Find("Standard"));
+            }
+        }
+
+        void OnEnable()
+        {
+            input.Tapped += OnTap;
+            input.DragBegan += OnDragBegan;
+            input.Dragged += OnDragged;
+            input.DragEnded += OnDragEnded;
+            input.Turned += OnTurned;
+            input.UnlockNextPressed += DebugUnlockNextFace;
+            input.EndRunPressed += EndRun;
+        }
+
+        void OnDisable()
+        {
+            input.Tapped -= OnTap;
+            input.DragBegan -= OnDragBegan;
+            input.Dragged -= OnDragged;
+            input.DragEnded -= OnDragEnded;
+            input.Turned -= OnTurned;
+            input.UnlockNextPressed -= DebugUnlockNextFace;
+            input.EndRunPressed -= EndRun;
+        }
+
+        void Start() => NewRun();
+
+        public void SetMode(RunMode newMode)
+        {
+            mode = newMode;
+            NewRun();
+        }
+
+        // ---------------- Run lifecycle ----------------
+
+        public void NewRun()
+        {
+            StopAllCoroutines();
+            if (cube != null) Destroy(cube.gameObject);
+            if (debrisRoot != null) Destroy(debrisRoot.gameObject);
+            current = null;
+
+            debrisRoot = new GameObject("Debris").transform;
+            debrisRoot.SetParent(transform, false);
+
+            // The cube: a kinematic body so falling bricks collide properly with it and its stacks as it turns.
+            var cubeGo = new GameObject("MonolithCube");
+            cubeGo.transform.SetParent(transform, false);
+            var body = cubeGo.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            cube = cubeGo.AddComponent<MonolithCube>();
+            cube.Init(rig != null ? rig.Cam : Camera.main);
+
+            var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, new Color(0.22f, 0.23f, 0.28f));
+            core.GetComponent<Collider>().enabled = true;
+
+            float half = coreSize * 0.5f;
+            faces = new FaceStack[CubeFaces.Count];
+            for (int i = 0; i < CubeFaces.Count; i++)
+            {
+                var root = new GameObject("Face_" + CubeFaces.Names[i]).transform;
+                root.SetParent(cube.transform, false);
+                root.localRotation = CubeFaces.Frame(i);
+                root.localPosition = CubeFaces.Normal(i) * half;
+
+                var plate = MakeBlock("Plate", root, new Vector3(coreSize * 0.9f, 0.06f, coreSize * 0.9f), Vector3.zero, LockedColour(i));
+                faces[i] = new FaceStack
+                {
+                    root = root,
+                    plate = plate.GetComponent<Renderer>(),
+                    topCenter = Vector2.zero,
+                    topSize = new Vector2(coreSize, coreSize),
+                    topY = 0f
+                };
+            }
+
+            // No ground: the cube floats in space and falling pieces are pulled back onto it.
+            welded.Clear();
+
+            structure = new MonolithStructure { layerHeight = layerHeight, faceCount = 1 };
+            PerfectStreak = 0;
+            MatchBonus = 0;
+            IsGameOver = false;
+            EndedByPlayer = false;
+            dropping = false;
+            tapQueued = false;
+            debugUnlocks = 0;
+            forcedNextColour = -1;
+            sliderFace = -1;
+            UnlockedFaces = 0;
+            UnlockFace(0, announce: false);
+            LastEvent = mode == RunMode.Zen ? "Zen: missed blocks fall away" : "Challenge: a miss or wrong colour ends the run";
+
+            rig?.SnapTo(FocusY(), UpFaceRadius());
+            SpawnNext();
+        }
+
+        /// <summary>Ends the run on purpose (HUD button or Esc). Tap afterwards to start a new one.</summary>
+        public void EndRun()
+        {
+            if (IsGameOver || structure == null) return;
+            StopAllCoroutines();
+            if (current != null) Destroy(current.gameObject);
+            current = null;
+            dropping = false;
+            if (cube != null) cube.Locked = false;
+            IsGameOver = true;
+            EndedByPlayer = true;
+            LastEvent = "Run ended";
+            SaveStructure();
+        }
+
+        void Update()
+        {
+            TrimDebris();
+            if (cube == null) return;
+
+            if (current != null && !dropping)
+            {
+                bool settled = cube.IsSettled;
+                if (settled && cube.UpFace != sliderFace) AttachSlider(cube.UpFace);
+                bool show = settled && sliderFace >= 0 && faces[sliderFace].unlocked;
+                current.GetComponent<Renderer>().enabled = show;
+                current.enabled = show;
+            }
+
+            if (tapQueued)
+            {
+                if (CanDrop) { tapQueued = false; Drop(); }
+                else if (Time.time - tapQueuedAt > 0.6f) tapQueued = false;
+            }
+
+            bool overlapping = false;
+            if (CanDrop)
+            {
+                var fs = faces[sliderFace];
+                AxisSpan baseSpan = BaseSpan(fs, current.AlongX);
+                // Both blocks share the same size on this axis, so they touch while |offset| < size.
+                overlapping = Mathf.Abs(current.AxisPosition - baseSpan.Center) < baseSpan.Size;
+            }
+            audioOut.SetRub(overlapping);
+
+            rig?.Frame(FocusY(), UpFaceRadius());
+            UpdateBackground();
+        }
+
+        bool CanDrop => current != null && !dropping && !IsGameOver && cube != null && cube.IsSettled
+                        && sliderFace >= 0 && sliderFace == cube.UpFace && faces[sliderFace].unlocked;
+
+        // ---------------- Input ----------------
+
+        void OnDragBegan()
+        {
+            if (!IsGameOver && !dropping) cube?.BeginDrag();
+        }
+
+        void OnDragged(Vector2 delta) => cube?.Drag(delta);
+
+        void OnDragEnded() => cube?.EndDrag();
+
+        void OnTurned(Vector2Int steps)
+        {
+            if (!IsGameOver && !dropping) cube?.Turn(steps);
+        }
+
+        void OnTap()
+        {
+            if (IsGameOver)
+            {
+                NewRun();
+                return;
+            }
+            if (CanDrop)
+            {
+                Drop();
+            }
+            else if (current != null && !dropping)
+            {
+                // Tapped while the cube is still settling: drop as soon as it lands on a face.
+                tapQueued = true;
+                tapQueuedAt = Time.time;
+            }
+        }
+
+        /// <summary>Playtest key N: unlock the next face now, and give the current block its colour.</summary>
+        void DebugUnlockNextFace()
+        {
+            if (IsGameOver || AllFacesUnlocked) return;
+            debugUnlocks++;
+            ApplyUnlocks();
+            if (current != null && !dropping)
+            {
+                SetIncomingColour(UnlockedFaces - 1);
+                forcedNextColour = -1;
+            }
+        }
+
+        // ---------------- Dropping ----------------
+
+        void Drop()
+        {
+            var fs = faces[sliderFace];
+            dropping = true;
+            cube.Locked = true;
+            current.enabled = false;
+
+            bool match = currentColour == sliderFace;
+            if (!match && mode == RunMode.Challenge)
+            {
+                HandleMiss("Wrong colour for this face: run over (tap to restart)");
+                return;
+            }
+
+            bool alongX = current.AlongX;
+            AxisSpan baseSpan = BaseSpan(fs, alongX);
+            var moving = new AxisSpan(current.AxisPosition, alongX ? fs.topSize.x : fs.topSize.y);
+            DropResult result = StackSlicer.Resolve(baseSpan, moving, PerfectWindow);
+
+            if (result.Kind == DropKind.Miss) HandleMiss(mode == RunMode.Zen ? "Missed: it falls away" : "Missed: run over (tap to restart)");
+            else Place(fs, result, alongX, match);
+        }
+
+        void Place(FaceStack fs, DropResult result, bool alongX, bool match)
+        {
+            bool perfect = result.Kind == DropKind.Perfect;
+            PerfectStreak = perfect ? PerfectStreak + 1 : 0;
+            if (match && UnlockedFaces > 1) MatchBonus++;
+            float pitch = HeightPitch();
+
+            Vector2 newCenter = alongX ? new Vector2(result.Placed.Center, fs.topCenter.y) : new Vector2(fs.topCenter.x, result.Placed.Center);
+            Vector2 newSize = alongX ? new Vector2(result.Placed.Size, fs.topSize.y) : new Vector2(fs.topSize.x, result.Placed.Size);
+
+            Transform block = current.transform;
+            float hoverY = block.localPosition.y;
+
+            if (result.Kind == DropKind.Chop && result.HasOverhang)
+                SpawnOverhang(fs, result, alongX, hoverY, block.GetComponent<Renderer>().sharedMaterial, pitch);
+
+            block.localScale = new Vector3(newSize.x, layerHeight, newSize.y);
+            block.localPosition = new Vector3(newCenter.x, hoverY, newCenter.y);
+            Vector3 finalPos = new Vector3(newCenter.x, fs.topY + layerHeight * 0.5f, newCenter.y);
+
+            structure.layers.Add(new MonolithLayer
+            {
+                faceIndex = sliderFace,
+                center = newCenter,
+                size = newSize,
+                height = fs.topY,
+                perfect = perfect
+            });
+            fs.topCenter = newCenter;
+            fs.topSize = newSize;
+            fs.topY += layerHeight;
+            fs.count++;
+            if (Score > Best) Best = Score;
+
+            bool reachedMilestone = faceUnlockEvery > 0 && Score % faceUnlockEvery == 0;
+            CuePlan plan = CuePlanner.ForDrop(result.Kind, PerfectStreak, comboEvery, reachedMilestone);
+            string what = perfect
+                ? (PerfectStreak > 1 ? $"Perfect x{PerfectStreak}" : "Perfect")
+                : $"Chopped {Mathf.Abs(result.Offset):0.00}";
+            LastEvent = !match ? what + " (not this face's colour)" : what;
+
+            // The break sounds at the moment of the cut, like v1. Chimes wait for the landing.
+            foreach (var cue in plan.Material) audioOut.PlayMaterial(cue, pitch);
+            plan.Material.Clear();
+
+            if (perfect) Brighten(block);
+
+            current = null;
+            int scoreAtPlace = Score;
+            Color tint = FaceColour(sliderFace, 0);
+            Vector3 topLocal = new Vector3(newCenter.x, fs.topY + 0.03f, newCenter.y);
+            float footprint = Mathf.Max(newSize.x, newSize.y) * 0.5f;
+
+            StartCoroutine(DropUnderGravity(block, finalPos, () =>
+            {
+                block.GetComponent<Collider>().enabled = true;
+                audioOut.Play(plan, pitch, PerfectStreak);
+                // Glowing geometry plays from the same success cues as the chimes, so it never shows on a chop.
+                fx.Play(plan.Success, fs.root, topLocal, tint, footprint);
+                dropping = false;
+                cube.Locked = false;
+                if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
+                ApplyUnlocks();
+                SpawnNext();
+            }));
+        }
+
+        /// <summary>Plain accelerating fall that stops dead on contact: solid, no bounce, no wobble.</summary>
+        IEnumerator DropUnderGravity(Transform block, Vector3 finalLocalPos, System.Action onLanded)
+        {
+            float g = Physics.gravity.magnitude * dropGravityScale;
+            float velocity = 0f;
+            Vector3 p = block.localPosition;
+            while (p.y > finalLocalPos.y)
+            {
+                velocity += g * Time.deltaTime;
+                p.y -= velocity * Time.deltaTime;
+                if (p.y < finalLocalPos.y) p.y = finalLocalPos.y;
+                block.localPosition = p;
+                yield return null;
+            }
+            block.localPosition = finalLocalPos;
+            onLanded?.Invoke();
+        }
+
+        void HandleMiss(string message)
+        {
+            float pitch = HeightPitch();
+            PerfectStreak = 0;
+            GameObject missed = current.gameObject;
+            current = null;
+            dropping = false;
+            cube.Locked = false;
+
+            // The whole block falls under gravity and breaks if it falls far. Stone sounds only, no chime.
+            MakeDebris(missed, pitch, 2, Vector3.zero);
+            LastEvent = message;
+
+            if (mode == RunMode.Zen)
+            {
+                StartCoroutine(SpawnAfter(0.5f));
+            }
+            else
+            {
+                IsGameOver = true;
+                SaveStructure();
+            }
+        }
+
+        IEnumerator SpawnAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            SpawnNext();
+        }
+
+        IEnumerator Milestone(int blockCount, Transform faceRoot, Vector3 topLocal, Color tint)
+        {
+            // A separate success event, after the landing.
+            yield return new WaitForSeconds(0.5f);
+            CuePlan plan = CuePlanner.ForMilestone(blockCount, superMilestoneEvery);
+            audioOut.Play(plan, 1f, PerfectStreak);
+            fx.Play(plan.Success, faceRoot, topLocal, tint, coreSize * 0.5f);
+            rig?.PlayMilestoneOrbit();
+        }
+
+        // ---------------- Faces ----------------
+
+        void ApplyUnlocks()
+        {
+            int target = CubeFaces.UnlockedFaces(Score, faceUnlockEvery, debugUnlocks);
+            while (UnlockedFaces < target) UnlockFace(UnlockedFaces, announce: true);
+        }
+
+        void UnlockFace(int index, bool announce)
+        {
+            var fs = faces[index];
+            fs.unlocked = true;
+            fs.plate.sharedMaterial.SetColor("_BaseColor", FaceColour(index, 0));
+            UnlockedFaces = index + 1;
+            structure.faceCount = UnlockedFaces;
+            if (announce)
+            {
+                // The next block wears the new colour so the player goes and finds the new face.
+                forcedNextColour = index;
+                LastEvent = $"New face unlocked: {CubeFaces.Names[index]}";
+            }
+        }
+
+        // ---------------- Spawning ----------------
+
+        void SpawnNext()
+        {
+            if (IsGameOver || current != null) return;
+            int colour = forcedNextColour >= 0 ? forcedNextColour : Random.Range(0, UnlockedFaces);
+            forcedNextColour = -1;
+
+            var go = MakeBlock("Block", cube.transform, Vector3.one, Vector3.zero, Color.white);
+            current = go.AddComponent<SlidingBlock>();
+            current.enabled = false;
+            go.GetComponent<Renderer>().enabled = false;
+            sliderFace = -1;
+            SetIncomingColour(colour);
+            if (cube.IsSettled) AttachSlider(cube.UpFace);
+        }
+
+        void SetIncomingColour(int colour)
+        {
+            currentColour = colour;
+            if (current == null) return;
+            var mat = current.GetComponent<Renderer>().sharedMaterial;
+            mat.SetColor("_BaseColor", FaceColour(colour, faces[colour].count));
+        }
+
+        /// <summary>Puts the sliding block above the face that is now on top and restarts its pass.</summary>
+        void AttachSlider(int face)
+        {
+            sliderFace = face;
+            var fs = faces[face];
+            Transform t = current.transform;
+            t.SetParent(fs.root, false);
+            t.localRotation = Quaternion.identity;
+            t.localScale = new Vector3(fs.topSize.x, layerHeight, fs.topSize.y);
+
+            bool alongX = fs.count % 2 == 0;
+            float slideCenter = alongX ? fs.topCenter.x : fs.topCenter.y;
+            float otherCenter = alongX ? fs.topCenter.y : fs.topCenter.x;
+            current.Begin(alongX, slideCenter, otherCenter, slideHalfRange,
+                fs.topY + layerHeight * 0.5f + hoverHeight, blockSpeed, startFromMin: (fs.count / 2) % 2 == 0);
+
+            if (!fs.unlocked) LastEvent = "Locked face: turn the cube to a coloured face";
+            else if (LastEvent.StartsWith("Locked face")) LastEvent = currentColour == face ? "Colours match" : "Different colour from this face";
+        }
+
+        void SpawnOverhang(FaceStack fs, DropResult result, bool alongX, float hoverY, Material mat, float pitch)
+        {
+            Vector3 localPos = alongX
+                ? new Vector3(result.Overhang.Center, hoverY, fs.topCenter.y)
+                : new Vector3(fs.topCenter.x, hoverY, result.Overhang.Center);
+            Vector3 scale = alongX
+                ? new Vector3(result.Overhang.Size, layerHeight, fs.topSize.y)
+                : new Vector3(fs.topSize.x, layerHeight, result.Overhang.Size);
+
+            var piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            piece.name = "Overhang";
+            piece.transform.SetParent(fs.root, false);
+            piece.transform.localPosition = localPos;
+            piece.transform.localScale = scale;
+            piece.GetComponent<Renderer>().sharedMaterial = mat;
+
+            MakeDebris(piece, pitch, 2, Vector3.zero);
+        }
+
+        void MakeDebris(GameObject go, float pitch, int soundedImpacts, Vector3 velocity)
+        {
+            // Keep the world pose and size, but leave the cube so it falls under world gravity.
+            Vector3 worldScale = go.transform.lossyScale;
+            go.transform.SetParent(debrisRoot, true);
+            go.transform.localScale = worldScale;
+
+            var rend = go.GetComponent<Renderer>();
+            if (rend != null) rend.enabled = true;
+            var col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                col.enabled = true;
+                col.sharedMaterial = DebrisPiece.Concrete;
+            }
+            var sliding = go.GetComponent<SlidingBlock>();
+            if (sliding != null) Destroy(sliding);
+
+            var rb = GetOrAdd<Rigidbody>(go);
+            rb.mass = Mathf.Max(0.1f, worldScale.x * worldScale.y * worldScale.z * brickDensity);
+            rb.linearDamping = 0f;
+            rb.angularDamping = 0.2f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.linearVelocity = velocity;
+
+            go.AddComponent<DebrisPiece>().Init(audioOut, cube.transform, Physics.gravity.magnitude * radialGravityScale,
+                pitch, soundedImpacts, breakFallDistance, OnDebrisWelded);
+        }
+
+        /// <summary>Keeps the pile bounded: removes the oldest pieces first.</summary>
+        void TrimDebris()
+        {
+            if (debrisRoot == null) return;
+            int excess = debrisRoot.childCount - maxLoosePieces;
+            for (int i = 0; i < excess; i++) Destroy(debrisRoot.GetChild(i).gameObject);
+        }
+
+        // ---------------- Helpers ----------------
+
+        static T GetOrAdd<T>(GameObject go) where T : Component
+            => go.TryGetComponent(out T existing) ? existing : go.AddComponent<T>();
+
+        static AxisSpan BaseSpan(FaceStack fs, bool alongX)
+            => alongX ? new AxisSpan(fs.topCenter.x, fs.topSize.x) : new AxisSpan(fs.topCenter.y, fs.topSize.y);
+
+        float HeightPitch()
+        {
+            // v1: 0.8 at the base up to 1.5 at 100 blocks (ruling D4: unchanged).
+            return Mathf.Lerp(0.8f, 1.5f, Mathf.Clamp01(Score / 100f));
+        }
+
+        /// <summary>Distance from the cube centre to the furthest stack top.</summary>
+        float Radius()
+        {
+            float max = 0f;
+            if (faces != null) foreach (var f in faces) max = Mathf.Max(max, f.topY);
+            return coreSize * 0.5f + max;
+        }
+
+        /// <summary>Height of the stack on whichever face is on top, from the cube centre (drives the camera zoom).</summary>
+        float UpFaceRadius()
+        {
+            if (cube == null || faces == null) return coreSize * 0.5f;
+            return coreSize * 0.5f + faces[cube.UpFace].topY;
+        }
+
+        /// <summary>Camera aim: part way from the cube centre toward the top of the stack facing up.</summary>
+        float FocusY()
+        {
+            if (cube == null || faces == null) return 0f;
+            int up = cube.UpFace;
+            float upness = Mathf.Max(0f, Vector3.Dot(cube.transform.rotation * CubeFaces.Normal(up), Vector3.up));
+            return 0.55f * upness * (coreSize * 0.5f + faces[up].topY);
+        }
+
+        void OnDebrisWelded(DebrisPiece piece)
+        {
+            welded.Enqueue(piece);
+            // Stuck pieces stay for the run; only past the cap do the oldest shrink away.
+            while (welded.Count > maxWeldedPieces)
+            {
+                var old = welded.Dequeue();
+                if (old != null) old.Retire();
+            }
+        }
+
+
+        GameObject MakeBlock(string name, Transform parent, Vector3 scale, Vector3 localPos, Color color)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = scale;
+            go.transform.localPosition = localPos;
+            go.GetComponent<Renderer>().sharedMaterial = Tinted(color);
+            var col = go.GetComponent<Collider>();
+            col.sharedMaterial = DebrisPiece.Concrete;
+            col.enabled = false;
+            return go;
+        }
+
+        Material Tinted(Color c)
+        {
+            var m = new Material(blockMaterial);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            else m.color = c;
+            return m;
+        }
+
+        static readonly float[] FaceHues = { 0.58f, 0.07f, 0.36f, 0.80f, 0.14f, 0.95f };
+
+        /// <summary>The colour of a face, with a gentle shade shift per layer so stacks read as courses of brick.</summary>
+        public static Color FaceColour(int face, int layer)
+        {
+            float v = 0.86f + 0.05f * Mathf.Sin(layer * 1.3f);
+            return Color.HSVToRGB(FaceHues[face], 0.45f, v);
+        }
+
+        static Color LockedColour(int face) => Color.HSVToRGB(FaceHues[face], 0.12f, 0.3f);
+
+        static void Brighten(Transform block)
+        {
+            var mat = block.GetComponent<Renderer>().sharedMaterial;
+            if (mat.HasProperty("_BaseColor"))
+                mat.SetColor("_BaseColor", Color.Lerp(mat.GetColor("_BaseColor"), Color.white, 0.25f));
+        }
+
+        void UpdateBackground()
+        {
+            if (rig == null) return;
+            float t = Mathf.Clamp01(Radius() / 40f);
+            Color low = new Color(0.10f, 0.11f, 0.16f);
+            Color high = new Color(0.24f, 0.20f, 0.33f);
+            rig.Cam.backgroundColor = Color.Lerp(rig.Cam.backgroundColor, Color.Lerp(low, high, t), Time.deltaTime * 2f);
+        }
+
+        void SaveStructure()
+        {
+            if (structure == null) return;
+            try
+            {
+                File.WriteAllText(Path.Combine(Application.persistentDataPath, "monolith_last_run.json"), structure.ToJson(true));
+            }
+            catch (IOException e)
+            {
+                Debug.LogWarning($"Could not save monolith structure: {e.Message}");
+            }
+        }
+
+        void OnApplicationQuit() => SaveStructure();
+    }
+}

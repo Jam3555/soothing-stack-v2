@@ -53,3 +53,27 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - **Milestone 1:** scaffold the repo and push the initial commit. Then build a greybox prototype: a single-face core with swipe rotation, a sliding block, stacking and chopping.
 - Hybrid editor workflow: batch mode where reliable, and James tests in the open Editor.
 - Commit freely on feature branches. **Ask James before merging or pushing to `main`.**
+
+## Greybox playtest rulings (2026-11-30)
+- **Audio storage (A1–A3):** the repo stays public. James's own audio lives in `Assets/_Project/Audio/Original` and is tracked with Git LFS; so far that is only `Music/ambient_1.mp3`. Purchased sound effects stay local in the git-ignored `Assets/_Project/Audio/V1`. The library builder checks Original first, then V1. It logs one warning that lists any missing files, and those cues stay silent.
+- **Feel:** slide speed is halved to 1.7 units/s and is tunable on `MonolithGame` (B4). Music plays at 75% (D1). Everything else keeps the first greybox values.
+- **Debris (C1, C3):** a piece that falls more than 4 units breaks into smaller bricks when it lands, playing a CinderBreak sound and never a chime. Pieces shrink away about 2.5 s after coming to rest.
+- **360° cube (E1–E2, F2):** every run starts with a six-sided cube with one coloured face.
+  - Drag (or swipe) turns it freely. On release it snaps gently to the nearest face-up position. Tap or Space drops a block.
+  - Each block's colour comes from an unlocked face. Stacks grow outward along that face's normal.
+  - A new face unlocks every 15 blocks, and the next block takes the new face's colour.
+  - Matching colours is required in Challenge (a mismatch ends the run) and gives a bonus in Zen.
+  - Playtest keys: N unlocks the next face, Esc or the End run button ends the run.
+  - Glowing sacred-geometry effects wait until this loop feels right. Any effects or images that aren't James's own will be rebuilt from scratch.
+
+## Playtest round 2 (2026-11-30)
+- **Radial gravity:** cut-off overhangs and missed blocks fall toward the centre of the cube, and there is no ground. When a piece hits the cube or a stack, it welds on, turns with the cube and plays CinderBreak (never a chime). A piece that falls more than 3 units breaks into bricks first, and those weld too.
+  - Welded pieces stay for the whole run. Only past 200 do the oldest shrink away.
+  - They are visuals plus colliders for other debris. The stacking maths never reads physics, so they cannot change a slice.
+- **Camera:** the zoom follows the height of the stack on the face that is on top. It closes in on a fresh face and pulls back smoothly for a tall one.
+- **Combo chime:** CeleChime1–4, picked at random, plays on every 3rd perfect in a row, as in v1. A 15/60 milestone on the same block takes precedence, also as in v1.
+- **Sacred geometry VFX** (original, generated from maths, with its own `SoothingStack/GlowAdditive` shader plus URP bloom):
+  - Seed of Life on a perfect.
+  - Star-and-seed on a combo.
+  - Metatron's Cube at a 15-block milestone; layered Metatron at 60.
+  - It is driven by the same success cues as the chimes, so a chop or miss can never show a celebration.
