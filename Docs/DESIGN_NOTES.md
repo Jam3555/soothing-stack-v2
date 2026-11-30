@@ -77,3 +77,16 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   - Star-and-seed on a combo.
   - Metatron's Cube at a 15-block milestone; layered Metatron at 60.
   - It is driven by the same success cues as the chimes, so a chop or miss can never show a celebration.
+
+## Playtest round 3: v1 cadence and gravity (2026-11-30)
+- **Workflow:** tests and builds run headlessly in batch mode. James does all interactive, visual and audio playtesting.
+- **Slide cadence from v1:** v1's base block was 3 × 0.5 × 3, the same as one face, so its numbers carry over directly.
+  - Constant 1 unit/s.
+  - The block swings about the face centre by ±(0.85 × 3 + half the block's own size), which is ±4.05 for a full-size block.
+  - Every pass starts from the near end.
+  - Music plays at full volume, as in v1.
+- **Music pitch fix:** every AudioSource now has Doppler off. Unity applies Doppler even to 2D sources, and the camera dollies as the face on top changes (first at the 15-block unlock), which bent `ambient_1` down.
+- **Glow timing:** each pattern blooms in over 0.25 s, holds for 40% of its life, then fades slowly. Lifetimes follow the chimes: perfect 3.2 s, combo 6 s, 15-block milestone 8 s, 60-block milestone 11 s.
+- **Gravity:** falling pieces are pulled firmly (2.5 g, the same as the placed block's drop) straight inward along the normal of the face they came from, which is straight down while that face is on top.
+  - Pieces that land on the cube or a stack weld on.
+  - Pieces that miss the cube fall on into space and fade away.

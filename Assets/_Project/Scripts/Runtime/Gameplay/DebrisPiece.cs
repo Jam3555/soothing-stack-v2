@@ -5,8 +5,9 @@ using UnityEngine;
 namespace SoothingStack.Gameplay
 {
     /// <summary>
-    /// A cut-off overhang or a missed block. Radial gravity pulls it straight toward the centre of the cube.
-    /// It stays whole in the air, and when it hits the cube or a stack it welds on and turns with the cube.
+    /// A cut-off overhang or a missed block. Gravity pulls it firmly straight into the face it came from (inward
+    /// along that face's normal, which is "down" while the face is on top). It stays whole in the air. When it hits
+    /// the cube or a stack it welds on and turns with the cube; if it misses the cube it falls on and fades away.
     /// If it has fallen further than the break distance, it fractures into smaller bricks first, and those weld too.
     /// Every sound is a CinderBreak stone impact pitched by height, never a chime.
     /// Welded pieces are just visuals plus colliders for other debris. Stacking maths never reads physics,
@@ -17,7 +18,8 @@ namespace SoothingStack.Gameplay
     {
         const float MinBreakSpeed = 3f;
         const int MaxFragments = 12;
-        const float MaxFlightSeconds = 10f;
+        const float MaxFlightSeconds = 6f;
+        const float LostDistance = 30f;
         const float ShrinkSeconds = 0.5f;
         const float FragmentSoundGap = 0.06f;
 
@@ -28,6 +30,7 @@ namespace SoothingStack.Gameplay
         Rigidbody rb;
         Transform core;
         float pull;
+        Vector3 fallLocal = Vector3.down;
         float heightPitch;
         int maxImpacts;
         int impacts;
@@ -64,16 +67,19 @@ namespace SoothingStack.Gameplay
             }
         }
 
-        /// <param name="coreTransform">The cube; gravity points at its centre and pieces weld to it.</param>
-        /// <param name="radialGravity">Acceleration toward the core, in m/s².</param>
+        /// <param name="coreTransform">The cube; pieces weld to it and it carries the gravity direction.</param>
+        /// <param name="localFallDirection">Gravity direction in cube-local space: inward along the normal of the
+        /// face the piece came from. It turns with the cube, so a piece always falls toward its own face.</param>
+        /// <param name="gravity">Acceleration along that direction, in m/s².</param>
         /// <param name="breakFallDistance">Fall distance after which the piece fractures on impact (0 = never).</param>
         /// <param name="welded">Called once the piece has stuck to the cube.</param>
-        public void Init(MonolithAudio audio, Transform coreTransform, float radialGravity, float pitch,
+        public void Init(MonolithAudio audio, Transform coreTransform, Vector3 localFallDirection, float gravity, float pitch,
                          int soundedImpacts, float breakFallDistance, Action<DebrisPiece> welded)
         {
             audioOut = audio;
             core = coreTransform;
-            pull = radialGravity;
+            fallLocal = localFallDirection.normalized;
+            pull = gravity;
             heightPitch = pitch;
             maxImpacts = soundedImpacts;
             breakDistance = breakFallDistance;
@@ -85,17 +91,20 @@ namespace SoothingStack.Gameplay
             rb.useGravity = false;
         }
 
-        void InitFragment(MonolithAudio audio, Transform coreTransform, float radialGravity, float pitch, Action<DebrisPiece> welded)
+        void InitFragment(MonolithAudio audio, Transform coreTransform, Vector3 localFallDirection, float gravity, float pitch,
+                          Action<DebrisPiece> welded)
         {
-            Init(audio, coreTransform, radialGravity, pitch, 1, 0f, welded);
+            Init(audio, coreTransform, localFallDirection, gravity, pitch, 1, 0f, welded);
             isFragment = true;
         }
 
+        /// <summary>World-space gravity direction right now.</summary>
+        Vector3 FallDirection => core != null ? core.rotation * fallLocal : Vector3.down;
+
         void FixedUpdate()
         {
-            if (welded || rb == null || rb.isKinematic || core == null) return;
-            Vector3 toCore = core.position - rb.position;
-            if (toCore.sqrMagnitude > 1e-4f) rb.AddForce(toCore.normalized * pull, ForceMode.Acceleration);
+            if (welded || rb == null || rb.isKinematic) return;
+            rb.AddForce(FallDirection * pull, ForceMode.Acceleration);
         }
 
         void Update()
@@ -110,8 +119,10 @@ namespace SoothingStack.Gameplay
 
             if (!welded)
             {
+                // A piece that misses the cube entirely falls on into space and fades once it is well past it.
                 flightTime += Time.deltaTime;
-                if (flightTime > MaxFlightSeconds || core == null) Retire();
+                bool gone = core == null || (transform.position - core.position).sqrMagnitude > LostDistance * LostDistance;
+                if (gone || flightTime > MaxFlightSeconds) Retire();
             }
         }
 
@@ -205,7 +216,7 @@ namespace SoothingStack.Gameplay
             Vector3 cell = new Vector3(size.x / nx, size.y / ny, size.z / nz);
             float fragmentMass = Mathf.Max(0.05f, rb.mass / (nx * ny * nz));
             Vector3 inherited = rb.linearVelocity * 0.2f;
-            Vector3 awayFromCore = core != null ? (transform.position - core.position).normalized : Vector3.up;
+            Vector3 awayFromCore = -FallDirection; // bounce back off the surface it hit
 
             for (int x = 0; x < nx; x++)
             for (int y = 0; y < ny; y++)
@@ -234,7 +245,7 @@ namespace SoothingStack.Gameplay
                 frb.linearVelocity = inherited + spread * UnityEngine.Random.Range(0.5f, 1.2f) + awayFromCore * UnityEngine.Random.Range(0.4f, 1f);
                 frb.angularVelocity = UnityEngine.Random.insideUnitSphere * 4f;
 
-                go.AddComponent<DebrisPiece>().InitFragment(audioOut, core, pull, heightPitch, onWelded);
+                go.AddComponent<DebrisPiece>().InitFragment(audioOut, core, fallLocal, pull, heightPitch, onWelded);
             }
 
             welded = true; // stop any further handling on this frame

@@ -31,12 +31,11 @@ namespace SoothingStack.Gameplay
         [Header("Shape")]
         [SerializeField] float layerHeight = 0.5f;
         [SerializeField] float coreSize = 3f;
-        [SerializeField] float slideHalfRange = 4.6f;
         [SerializeField] float hoverHeight = 0.35f;
 
         [Header("Feel")]
-        [Tooltip("Units per second a block slides across the face (ruling B4: half the first greybox speed).")]
-        [SerializeField, Range(0.3f, 6f)] float blockSpeed = 1.7f;
+        [Tooltip("Units per second a block slides across the face (v1: 1).")]
+        [SerializeField, Range(0.3f, 6f)] float blockSpeed = SlideCadence.V1Speed;
         [SerializeField] float perfectWindowStart = 0.14f;
         [SerializeField] float perfectWindowMin = 0.08f;
         [SerializeField] int blocksToMinWindow = 60;
@@ -52,8 +51,9 @@ namespace SoothingStack.Gameplay
         [SerializeField] float brickDensity = 2.4f;
         [Tooltip("A falling piece that drops further than this breaks apart when it lands (ruling C1).")]
         [SerializeField] float breakFallDistance = 3f;
-        [Tooltip("Pull toward the centre of the cube, as a multiple of normal gravity.")]
-        [SerializeField] float radialGravityScale = 1.5f;
+        [Tooltip("Pull on falling pieces, straight into the face they came from, as a multiple of normal gravity " +
+                 "(matches the placed block's drop so it reads as one firm gravity).")]
+        [SerializeField] float debrisGravityScale = 2.5f;
         [Tooltip("Pieces in flight at once; the oldest are removed past this.")]
         [SerializeField] int maxLoosePieces = 90;
         [Tooltip("Pieces stuck to the cube. They stay for the whole run unless there are more than this.")]
@@ -531,11 +531,13 @@ namespace SoothingStack.Gameplay
             t.localRotation = Quaternion.identity;
             t.localScale = new Vector3(fs.topSize.x, layerHeight, fs.topSize.y);
 
+            // v1 cadence: swing about the face centre (not the drifting stack top), span set by the block's size,
+            // always starting from the near (minimum) end.
             bool alongX = fs.count % 2 == 0;
-            float slideCenter = alongX ? fs.topCenter.x : fs.topCenter.y;
             float otherCenter = alongX ? fs.topCenter.y : fs.topCenter.x;
-            current.Begin(alongX, slideCenter, otherCenter, slideHalfRange,
-                fs.topY + layerHeight * 0.5f + hoverHeight, blockSpeed, startFromMin: (fs.count / 2) % 2 == 0);
+            float blockSize = alongX ? fs.topSize.x : fs.topSize.y;
+            current.Begin(alongX, 0f, otherCenter, SlideCadence.HalfRange(coreSize, blockSize),
+                fs.topY + layerHeight * 0.5f + hoverHeight, blockSpeed, startFromMin: true);
 
             if (!fs.unlocked) LastEvent = "Locked face: turn the cube to a coloured face";
             else if (LastEvent.StartsWith("Locked face")) LastEvent = currentColour == face ? "Colours match" : "Different colour from this face";
@@ -586,7 +588,9 @@ namespace SoothingStack.Gameplay
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.linearVelocity = velocity;
 
-            go.AddComponent<DebrisPiece>().Init(audioOut, cube.transform, Physics.gravity.magnitude * radialGravityScale,
+            // Gravity runs inward along the normal of the face being played: straight down while it is on top.
+            Vector3 fallLocal = -CubeFaces.Normal(sliderFace >= 0 ? sliderFace : cube.UpFace);
+            go.AddComponent<DebrisPiece>().Init(audioOut, cube.transform, fallLocal, Physics.gravity.magnitude * debrisGravityScale,
                 pitch, soundedImpacts, breakFallDistance, OnDebrisWelded);
         }
 

@@ -11,7 +11,7 @@ namespace SoothingStack.Audio
     {
         [SerializeField] SoothingAudioLibrary library;
         [SerializeField, Range(0f, 1f)] float masterVolume = 1f;
-        [SerializeField, Range(0f, 1f)] float musicVolume = 0.75f; // ruling D1
+        [SerializeField, Range(0f, 1f)] float musicVolume = 1f; // v1 level (its music source played at full volume)
         [SerializeField, Range(0f, 1f)] float rubVolume = 1f;
         [SerializeField] float rubFadeSeconds = 0.1f;
 
@@ -45,12 +45,20 @@ namespace SoothingStack.Audio
             }
         }
 
-        AudioSource NewSource(bool loop)
+        AudioSource NewSource(bool loop) => Configure(gameObject.AddComponent<AudioSource>(), loop);
+
+        /// <summary>
+        /// Flat 2D source. Doppler is OFF: Unity still applies Doppler to 2D sources when the listener moves,
+        /// and the camera dollies in and out as the face on top changes (first at the 15-block face unlock),
+        /// which bent the ambient music's pitch down.
+        /// </summary>
+        public static AudioSource Configure(AudioSource s, bool loop)
         {
-            var s = gameObject.AddComponent<AudioSource>();
             s.playOnAwake = false;
             s.loop = loop;
             s.spatialBlend = 0f;
+            s.dopplerLevel = 0f;
+            s.pitch = 1f;
             return s;
         }
 

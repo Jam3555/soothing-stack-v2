@@ -15,6 +15,11 @@ namespace SoothingStack.Fx
         [SerializeField] float intensity = 1.6f;
         [SerializeField] float lineWidth = 0.022f;
 
+        public const float PerfectSeconds = 3.2f;
+        public const float ComboSeconds = 6f;
+        public const float MilestoneSeconds = 8f;
+        public const float SuperSeconds = 11f;
+
         readonly Dictionary<GlowPattern, Mesh> meshes = new Dictionary<GlowPattern, Mesh>();
 
         void Awake()
@@ -38,21 +43,23 @@ namespace SoothingStack.Fx
             {
                 switch (cue)
                 {
+                    // Lifetimes follow the chimes: the perfect chime rings about 3 s, CeleChime 11-15 s,
+                    // SuperCeleChime about 13 s. Each pattern blooms quickly, holds, then fades slowly with the tail.
                     case SuccessCue.PerfectChime:
-                        if (!combo) Burst(GlowPattern.SeedOfLife, parent, localPos, tint, radius * 0.9f, radius * 1.6f, 1.1f, 30f, 1f);
+                        if (!combo) Burst(GlowPattern.SeedOfLife, parent, localPos, tint, radius * 0.9f, radius * 1.6f, PerfectSeconds, 30f, 1f);
                         break;
                     case SuccessCue.ComboChime:
-                        Burst(GlowPattern.StarSeed, parent, localPos, tint, radius * 1.0f, radius * 2.4f, 1.6f, -45f, 1.2f);
-                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.02f, Color.white, radius * 0.4f, radius * 1.2f, 1.2f, 60f, 0.7f);
+                        Burst(GlowPattern.StarSeed, parent, localPos, tint, radius * 1.0f, radius * 2.4f, ComboSeconds, -45f, 1.2f);
+                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.02f, Color.white, radius * 0.4f, radius * 1.2f, ComboSeconds * 0.8f, 60f, 0.7f);
                         break;
                     case SuccessCue.MilestoneChime:
-                        Burst(GlowPattern.Metatron, parent, localPos, tint, radius * 1.2f, radius * 3.2f, 2.4f, 40f, 1.2f);
-                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.03f, Color.white, radius * 0.6f, radius * 2.2f, 2.0f, -30f, 0.6f);
+                        Burst(GlowPattern.Metatron, parent, localPos, tint, radius * 1.2f, radius * 3.2f, MilestoneSeconds, 40f, 1.2f);
+                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.03f, Color.white, radius * 0.6f, radius * 2.2f, MilestoneSeconds * 0.8f, -30f, 0.6f);
                         break;
                     case SuccessCue.SuperMilestoneChime:
-                        Burst(GlowPattern.Metatron, parent, localPos, tint, radius * 1.5f, radius * 5f, 3.5f, 60f, 1.4f);
-                        Burst(GlowPattern.Metatron, parent, localPos + Vector3.up * 0.03f, Color.white, radius * 1.0f, radius * 3.5f, 3.2f, -60f, 0.8f);
-                        Burst(GlowPattern.StarSeed, parent, localPos + Vector3.up * 0.06f, tint, radius * 0.5f, radius * 2.5f, 2.6f, 90f, 1f);
+                        Burst(GlowPattern.Metatron, parent, localPos, tint, radius * 1.5f, radius * 5f, SuperSeconds, 60f, 1.4f);
+                        Burst(GlowPattern.Metatron, parent, localPos + Vector3.up * 0.03f, Color.white, radius * 1.0f, radius * 3.5f, SuperSeconds * 0.9f, -60f, 0.8f);
+                        Burst(GlowPattern.StarSeed, parent, localPos + Vector3.up * 0.06f, tint, radius * 0.5f, radius * 2.5f, SuperSeconds * 0.75f, 90f, 1f);
                         break;
                 }
             }
@@ -120,15 +127,44 @@ namespace SoothingStack.Fx
 
         void Apply()
         {
-            float ease = 1f - (1f - t) * (1f - t);
-            transform.localScale = Vector3.one * Mathf.Lerp(from, to, ease);
-            transform.localRotation = startRotation * Quaternion.Euler(0f, spin * ease, 0f);
-            // Quick bloom in, long soft fade out.
-            float alpha = t < 0.12f ? t / 0.12f : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.12f) / 0.88f);
+            float elapsed = t * seconds;
+            transform.localScale = Vector3.one * Mathf.Lerp(from, to, GlowEnvelope.Growth(t));
+            // Keeps turning gently the whole time it is on screen.
+            transform.localRotation = startRotation * Quaternion.Euler(0f, spin * t, 0f);
             var c = colour;
-            c.a = alpha;
+            c.a = GlowEnvelope.Alpha(elapsed, seconds);
             block.SetColor(ColorId, c);
             mr.SetPropertyBlock(block);
+        }
+    }
+
+    /// <summary>Timing curves for a glow burst: bloom in, hold, long soft fade. Pure maths so it can be tested.</summary>
+    public static class GlowEnvelope
+    {
+        public const float BloomInSeconds = 0.25f;
+        /// <summary>Share of the lifetime held at full brightness before the fade starts.</summary>
+        public const float HoldFraction = 0.4f;
+
+        public static float Alpha(float elapsed, float total)
+        {
+            if (total <= 0f || elapsed >= total) return 0f;
+            if (elapsed < BloomInSeconds) return elapsed / BloomInSeconds;
+            float holdEnd = Mathf.Max(BloomInSeconds, total * HoldFraction);
+            if (elapsed <= holdEnd) return 1f;
+            return 1f - Mathf.SmoothStep(0f, 1f, (elapsed - holdEnd) / (total - holdEnd));
+        }
+
+        /// <summary>Opens out over the first third, then drifts the last little way.</summary>
+        public static float Growth(float t)
+        {
+            t = Mathf.Clamp01(t);
+            const float open = 0.33f;
+            if (t < open)
+            {
+                float u = t / open;
+                return 0.85f * (1f - (1f - u) * (1f - u));
+            }
+            return 0.85f + 0.15f * (t - open) / (1f - open);
         }
     }
 }
