@@ -73,3 +73,7 @@ desktop.ini
 /[Aa]ssets/3rdParty/
 /[Aa]ssets/Hovl Studio/
 /[Aa]ssets/FX_UI*/
+
+# Licensed audio (paid libraries + James's own): used locally and in builds, kept out of the PUBLIC repo
+/Assets/_Project/Audio/V1/
+/Assets/_Project/Audio/V1.meta
