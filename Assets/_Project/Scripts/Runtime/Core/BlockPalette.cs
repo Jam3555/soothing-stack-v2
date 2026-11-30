@@ -1,0 +1,45 @@
+using UnityEngine;
+
+namespace SoothingStack.Core
+{
+    /// <summary>
+    /// Soft pastel colours. Each face has its own hue, and its blocks wear that hue (a green face grows green bricks).
+    /// Up a face's stack the colour follows v1's height gradient: richest at the bottom, then lighter, paler and
+    /// brighter as it rises, with a gentle rainbow drift in hue.
+    /// </summary>
+    public static class BlockPalette
+    {
+        /// <summary>Hue per face: Top blue, Front peach, Right green, Back violet, Left butter, Bottom rose.</summary>
+        public static readonly float[] FaceHues = { 0.58f, 0.07f, 0.36f, 0.80f, 0.14f, 0.95f };
+
+        /// <summary>Layers over which a stack goes from richest to palest.</summary>
+        public const int GradientLayers = 40;
+        /// <summary>Total hue drift over the gradient (a subtle rainbow, about a seventh of the wheel).</summary>
+        public const float HueDrift = 0.14f;
+
+        public const float BottomSaturation = 0.5f;
+        public const float TopSaturation = 0.13f;
+        public const float BottomValue = 0.8f;
+        public const float TopValue = 0.98f;
+
+        /// <summary>0 at a face's first layer, 1 at GradientLayers and beyond.</summary>
+        public static float Height(int layer) => Mathf.Clamp01(layer / (float)(GradientLayers - 1));
+
+        public static float Hue(int face, int layer) => Mathf.Repeat(FaceHues[face] + HueDrift * Height(layer), 1f);
+
+        /// <summary>The colour of the brick at <paramref name="layer"/> on <paramref name="face"/>.</summary>
+        public static Color Block(int face, int layer)
+        {
+            float t = Height(layer);
+            // Eased, so the first layers keep their richness a little longer, like v1's slow climb.
+            float e = t * t * (3f - 2f * t);
+            return Color.HSVToRGB(Hue(face, layer), Mathf.Lerp(BottomSaturation, TopSaturation, e), Mathf.Lerp(BottomValue, TopValue, e));
+        }
+
+        /// <summary>An unlocked face's plate: its hue at full richness, a touch deeper than its first brick.</summary>
+        public static Color Plate(int face) => Color.HSVToRGB(FaceHues[face], 0.55f, 0.7f);
+
+        /// <summary>A face that is not unlocked yet: a dim hint of its hue.</summary>
+        public static Color Locked(int face) => Color.HSVToRGB(FaceHues[face], 0.12f, 0.32f);
+    }
+}

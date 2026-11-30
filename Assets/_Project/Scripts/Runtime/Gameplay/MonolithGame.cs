@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using SoothingStack.Atmosphere;
 using SoothingStack.Audio;
 using SoothingStack.Controls;
 using SoothingStack.Core;
@@ -77,6 +78,7 @@ namespace SoothingStack.Gameplay
         MonolithAudio audioOut;
         PointerDragInput input;
         CameraRig rig;
+        MonolithEnvironment environment;
 
         MonolithCube cube;
         SacredGeometryFx fx;
@@ -119,6 +121,7 @@ namespace SoothingStack.Gameplay
             input = GetOrAdd<PointerDragInput>(gameObject);
             GetOrAdd<GreyboxHud>(gameObject);
             fx = GetOrAdd<SacredGeometryFx>(gameObject);
+            environment = GetComponent<MonolithEnvironment>();
 
             var cam = Camera.main;
             if (cam != null) rig = GetOrAdd<CameraRig>(cam.gameObject);
@@ -139,6 +142,9 @@ namespace SoothingStack.Gameplay
             input.Turned += OnTurned;
             input.UnlockNextPressed += DebugUnlockNextFace;
             input.EndRunPressed += EndRun;
+            input.Zoomed += OnZoomed;
+            input.Orbited += OnOrbited;
+            input.RecentrePressed += OnRecentre;
         }
 
         void OnDisable()
@@ -150,6 +156,9 @@ namespace SoothingStack.Gameplay
             input.Turned -= OnTurned;
             input.UnlockNextPressed -= DebugUnlockNextFace;
             input.EndRunPressed -= EndRun;
+            input.Zoomed -= OnZoomed;
+            input.Orbited -= OnOrbited;
+            input.RecentrePressed -= OnRecentre;
         }
 
         void Start() => NewRun();
@@ -180,7 +189,8 @@ namespace SoothingStack.Gameplay
             cube = cubeGo.AddComponent<MonolithCube>();
             cube.Init(rig != null ? rig.Cam : Camera.main);
 
-            var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, new Color(0.22f, 0.23f, 0.28f));
+            Color coreTone = environment != null && environment.Style != null ? environment.Style.coreColour : new Color(0.52f, 0.5f, 0.58f);
+            var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, coreTone);
             core.GetComponent<Collider>().enabled = true;
 
             float half = coreSize * 0.5f;
@@ -221,6 +231,7 @@ namespace SoothingStack.Gameplay
             LastEvent = mode == RunMode.Zen ? "Zen: missed blocks fall away" : "Challenge: a miss or wrong colour ends the run";
 
             rig?.SnapTo(FocusY(), UpFaceRadius());
+            environment?.ResetGrowth();
             SpawnNext();
         }
 
@@ -292,6 +303,12 @@ namespace SoothingStack.Gameplay
             if (!IsGameOver && !dropping) cube?.Turn(steps);
         }
 
+        void OnZoomed(float notches) => rig?.Zoom(notches);
+
+        void OnOrbited(Vector2 pixels) => rig?.Orbit(pixels);
+
+        void OnRecentre() => rig?.ReturnToPlayView();
+
         void OnTap()
         {
             if (IsGameOver)
@@ -331,6 +348,8 @@ namespace SoothingStack.Gameplay
             var fs = faces[sliderFace];
             dropping = true;
             cube.Locked = true;
+            // Free inspection ends with a drop: the view eases home (zoom stays as the player left it).
+            rig?.ReturnToPlayView();
             current.enabled = false;
 
             bool match = currentColour == sliderFace;
@@ -361,11 +380,15 @@ namespace SoothingStack.Gameplay
 
             Transform block = current.transform;
             float hoverY = block.localPosition.y;
+            int layerIndex = fs.count;
 
             if (result.Kind == DropKind.Chop && result.HasOverhang)
                 SpawnOverhang(fs, result, alongX, hoverY, block.GetComponent<Renderer>().sharedMaterial, pitch);
 
             block.localScale = new Vector3(newSize.x, layerHeight, newSize.y);
+            BrickMesh.Fit(block.gameObject, block.localScale);
+            // Bricks wear their face's colour, following the height gradient up that face's stack.
+            SetBlockColour(block, FaceColour(sliderFace, layerIndex));
             block.localPosition = new Vector3(newCenter.x, hoverY, newCenter.y);
             Vector3 finalPos = new Vector3(newCenter.x, fs.topY + layerHeight * 0.5f, newCenter.y);
 
@@ -485,7 +508,7 @@ namespace SoothingStack.Gameplay
         {
             var fs = faces[index];
             fs.unlocked = true;
-            fs.plate.sharedMaterial.SetColor("_BaseColor", FaceColour(index, 0));
+            fs.plate.sharedMaterial.SetColor("_BaseColor", BlockPalette.Plate(index));
             UnlockedFaces = index + 1;
             structure.faceCount = UnlockedFaces;
             if (announce)
@@ -530,6 +553,7 @@ namespace SoothingStack.Gameplay
             t.SetParent(fs.root, false);
             t.localRotation = Quaternion.identity;
             t.localScale = new Vector3(fs.topSize.x, layerHeight, fs.topSize.y);
+            BrickMesh.Fit(current.gameObject, t.localScale);
 
             // v1 cadence: swing about the face centre (not the drifting stack top), span set by the block's size,
             // always starting from the near (minimum) end.
@@ -559,6 +583,7 @@ namespace SoothingStack.Gameplay
             piece.transform.SetParent(fs.root, false);
             piece.transform.localPosition = localPos;
             piece.transform.localScale = scale;
+            BrickMesh.Fit(piece, scale);
             piece.GetComponent<Renderer>().sharedMaterial = mat;
 
             MakeDebris(piece, pitch, 2, Vector3.zero);
@@ -661,6 +686,7 @@ namespace SoothingStack.Gameplay
             go.transform.SetParent(parent, false);
             go.transform.localScale = scale;
             go.transform.localPosition = localPos;
+            BrickMesh.Fit(go, scale);
             go.GetComponent<Renderer>().sharedMaterial = Tinted(color);
             var col = go.GetComponent<Collider>();
             col.sharedMaterial = DebrisPiece.Concrete;
@@ -673,35 +699,31 @@ namespace SoothingStack.Gameplay
             var m = new Material(blockMaterial);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             else m.color = c;
+            // Each brick shows a different patch of the concrete, so neighbours never look stamped.
+            if (m.HasProperty("_BaseMap")) m.SetTextureOffset("_BaseMap", new Vector2(Random.value, Random.value));
             return m;
         }
 
-        static readonly float[] FaceHues = { 0.58f, 0.07f, 0.36f, 0.80f, 0.14f, 0.95f };
-
-        /// <summary>The colour of a face, with a gentle shade shift per layer so stacks read as courses of brick.</summary>
-        public static Color FaceColour(int face, int layer)
+        static void SetBlockColour(Transform block, Color c)
         {
-            float v = 0.86f + 0.05f * Mathf.Sin(layer * 1.3f);
-            return Color.HSVToRGB(FaceHues[face], 0.45f, v);
+            var mat = block.GetComponent<Renderer>().sharedMaterial;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
         }
 
-        static Color LockedColour(int face) => Color.HSVToRGB(FaceHues[face], 0.12f, 0.3f);
+        /// <summary>Pastel brick colour for a face at a layer (richest at the bottom, paler and brighter up the stack).</summary>
+        public static Color FaceColour(int face, int layer) => BlockPalette.Block(face, layer);
+
+        static Color LockedColour(int face) => BlockPalette.Locked(face);
 
         static void Brighten(Transform block)
         {
             var mat = block.GetComponent<Renderer>().sharedMaterial;
             if (mat.HasProperty("_BaseColor"))
-                mat.SetColor("_BaseColor", Color.Lerp(mat.GetColor("_BaseColor"), Color.white, 0.25f));
+                mat.SetColor("_BaseColor", Color.Lerp(mat.GetColor("_BaseColor"), Color.white, 0.15f));
         }
 
-        void UpdateBackground()
-        {
-            if (rig == null) return;
-            float t = Mathf.Clamp01(Radius() / 40f);
-            Color low = new Color(0.10f, 0.11f, 0.16f);
-            Color high = new Color(0.24f, 0.20f, 0.33f);
-            rig.Cam.backgroundColor = Color.Lerp(rig.Cam.backgroundColor, Color.Lerp(low, high, t), Time.deltaTime * 2f);
-        }
+        /// <summary>The sky drifts from its fresh palette toward its grown one as the tallest stack rises.</summary>
+        void UpdateBackground() => environment?.SetGrowth(Radius() / 40f);
 
         void SaveStructure()
         {

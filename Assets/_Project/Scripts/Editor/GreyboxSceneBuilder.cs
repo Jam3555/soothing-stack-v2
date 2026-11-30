@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
+using SoothingStack.Atmosphere;
 using SoothingStack.Audio;
+using SoothingStack.Core;
 using SoothingStack.Fx;
 using SoothingStack.Gameplay;
 using UnityEditor;
@@ -26,20 +28,14 @@ namespace SoothingStack.EditorTools
             Directory.CreateDirectory("Assets/_Project/Scenes");
             Directory.CreateDirectory("Assets/_Project/Materials");
 
-            var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-            if (material == null)
-            {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "GreyboxStone" };
-                material.SetFloat("_Smoothness", 0.18f);
-                AssetDatabase.CreateAsset(material, MaterialPath);
-            }
+            var material = BuildStoneMaterial();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.10f, 0.11f, 0.16f);
+            cam.clearFlags = CameraClearFlags.Skybox;
+            cam.backgroundColor = new Color(0.98f, 0.83f, 0.76f);
             cam.fieldOfView = 50f;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 300f;
@@ -63,15 +59,35 @@ namespace SoothingStack.EditorTools
             fillGo.transform.rotation = Quaternion.Euler(20f, 150f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.45f, 0.48f, 0.6f);
-            RenderSettings.ambientEquatorColor = new Color(0.3f, 0.3f, 0.36f);
-            RenderSettings.ambientGroundColor = new Color(0.12f, 0.12f, 0.15f);
+            RenderSettings.ambientSkyColor = new Color(0.6f, 0.62f, 0.78f);
+            RenderSettings.ambientEquatorColor = new Color(0.58f, 0.5f, 0.46f);
+            RenderSettings.ambientGroundColor = new Color(0.25f, 0.2f, 0.25f);
+            // Fog on in the saved scene, so the build keeps the fog shader variants.
+            var cubeStyle = EnvironmentPresets.For(CoreShape.Cube);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = cubeStyle.fogDensity;
+            RenderSettings.fogColor = cubeStyle.start.horizon;
+            var skyMaterial = BuildSkyMaterial();
+            RenderSettings.skybox = skyMaterial;
 
             var gameGo = new GameObject("MonolithGame");
             var audio = gameGo.AddComponent<MonolithAudio>();
             var audioSo = new SerializedObject(audio);
             audioSo.FindProperty("library").objectReferenceValue = BuildAudioLibrary();
             audioSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Environment per core shape: gradient sky, haze, fog and light. One editable preset asset per shape.
+            var env = gameGo.AddComponent<MonolithEnvironment>();
+            var envSo = new SerializedObject(env);
+            envSo.FindProperty("shape").enumValueIndex = (int)CoreShape.Cube;
+            envSo.FindProperty("skyMaterial").objectReferenceValue = skyMaterial;
+            envSo.FindProperty("keyLight").objectReferenceValue = light;
+            var presets = BuildEnvironmentPresets();
+            var presetsProp = envSo.FindProperty("presets");
+            presetsProp.arraySize = presets.Count;
+            for (int i = 0; i < presets.Count; i++) presetsProp.GetArrayElementAtIndex(i).objectReferenceValue = presets[i];
+            envSo.ApplyModifiedPropertiesWithoutUndo();
 
             var game = gameGo.AddComponent<MonolithGame>();
             var so = new SerializedObject(game);
@@ -137,6 +153,98 @@ namespace SoothingStack.EditorTools
         }
 
         const string GlowMaterialPath = "Assets/_Project/Materials/SacredGlow.mat";
+        const string SkyMaterialPath = "Assets/_Project/Materials/GradientSky.mat";
+        const string TexturesRoot = "Assets/_Project/Textures";
+        const string AlbedoPath = TexturesRoot + "/ConcreteAlbedo.png";
+        const string NormalPath = TexturesRoot + "/ConcreteNormal.png";
+        const string EnvironmentsRoot = "Assets/_Project/Settings/Environments";
+
+        /// <summary>
+        /// The brick material: URP Lit with our own procedural concrete (ConcreteNoise), tinted per brick.
+        /// The textures are regenerated from code each build, so they are original and reproducible.
+        /// </summary>
+        static Material BuildStoneMaterial()
+        {
+            var albedo = WriteTexture(AlbedoPath, ConcreteNoise.BuildAlbedo(256, 7), normalMap: false);
+            var normal = WriteTexture(NormalPath, ConcreteNoise.BuildNormal(256, 7, 3.5f), normalMap: true);
+
+            var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "GreyboxStone" };
+                AssetDatabase.CreateAsset(material, MaterialPath);
+            }
+            material.SetTexture("_BaseMap", albedo);
+            material.SetTexture("_BumpMap", normal);
+            material.SetFloat("_BumpScale", 0.7f);
+            material.EnableKeyword("_NORMALMAP");
+            material.SetFloat("_Smoothness", 0.12f);
+            material.SetFloat("_Metallic", 0f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static Texture2D WriteTexture(string path, Texture2D tex, bool normalMap)
+        {
+            Directory.CreateDirectory(TexturesRoot);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            importer.sRGBTexture = !normalMap;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 4;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material BuildSkyMaterial()
+        {
+            var shader = Shader.Find("SoothingStack/GradientSky");
+            if (shader == null)
+            {
+                Debug.LogError("[GreyboxSceneBuilder] SoothingStack/GradientSky shader not found.");
+                return null;
+            }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(SkyMaterialPath);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = "GradientSky" };
+                AssetDatabase.CreateAsset(mat, SkyMaterialPath);
+            }
+            var style = EnvironmentPresets.For(CoreShape.Cube);
+            mat.SetColor("_TopColor", style.start.top);
+            mat.SetColor("_HorizonColor", style.start.horizon);
+            mat.SetColor("_BottomColor", style.start.bottom);
+            mat.SetVector("_SunDirection", style.sunDirection.normalized);
+            mat.SetColor("_SunColor", style.sunColour * style.sunStrength);
+            mat.SetFloat("_HazeStrength", style.hazeBands);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>One preset asset per core shape. Existing assets keep James's edits; missing ones get the defaults.</summary>
+        static List<EnvironmentPreset> BuildEnvironmentPresets()
+        {
+            Directory.CreateDirectory(EnvironmentsRoot);
+            var list = new List<EnvironmentPreset>();
+            foreach (CoreShape shape in System.Enum.GetValues(typeof(CoreShape)))
+            {
+                string path = $"{EnvironmentsRoot}/{shape}.asset";
+                var preset = AssetDatabase.LoadAssetAtPath<EnvironmentPreset>(path);
+                if (preset == null)
+                {
+                    preset = ScriptableObject.CreateInstance<EnvironmentPreset>();
+                    preset.shape = shape;
+                    preset.style = EnvironmentPresets.For(shape);
+                    AssetDatabase.CreateAsset(preset, path);
+                }
+                list.Add(preset);
+            }
+            return list;
+        }
         const string PostFxPath = "Assets/_Project/Settings/GreyboxPostFX.asset";
 
         static Material BuildGlowMaterial()

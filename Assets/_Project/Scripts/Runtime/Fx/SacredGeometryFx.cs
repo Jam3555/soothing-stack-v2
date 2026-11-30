@@ -27,7 +27,13 @@ namespace SoothingStack.Fx
         public const float MilestoneRadius = 4.6f;
         public const float SuperRadius = 6f;
 
+        [Tooltip("Ghost patterns kept on the monolith at once. Past this the oldest fade away gently.")]
+        [SerializeField] int maxGhosts = 60;
+
         readonly Dictionary<GlowPattern, Mesh> meshes = new Dictionary<GlowPattern, Mesh>();
+        readonly Queue<GlowBurst> ghosts = new Queue<GlowBurst>();
+
+        public int MaxGhosts => maxGhosts;
 
         void Awake()
         {
@@ -51,7 +57,7 @@ namespace SoothingStack.Fx
                 switch (cue)
                 {
                     // Each pattern blooms in, holds bright with the chime, then settles into a faint ghost
-                    // that stays where it was earned and fades away over GlowEnvelope.GhostSeconds.
+                    // that stays on the monolith where it was earned (ruling R2).
                     case SuccessCue.PerfectChime:
                         if (!combo) Burst(GlowPattern.SeedOfLife, parent, localPos, tint, PerfectRadius, PerfectSeconds, 30f, 1f);
                         break;
@@ -69,6 +75,22 @@ namespace SoothingStack.Fx
                         Burst(GlowPattern.StarSeed, parent, localPos + Vector3.up * 0.06f, tint, SuperRadius * 0.45f, SuperSeconds * 0.75f, 90f, 1.1f);
                         break;
                 }
+            }
+        }
+
+        /// <summary>How many of the oldest ghosts to retire so at most <paramref name="cap"/> remain.</summary>
+        public static int GhostsToRetire(int count, int cap) => Mathf.Max(0, count - Mathf.Max(0, cap));
+
+        void KeepGhost(GlowBurst burst)
+        {
+            ghosts.Enqueue(burst);
+            // Ghosts on a cube from an earlier run are already destroyed; drop them from the front.
+            while (ghosts.Count > 0 && ghosts.Peek() == null) ghosts.Dequeue();
+            int retire = GhostsToRetire(ghosts.Count, maxGhosts);
+            for (int i = 0; i < retire; i++)
+            {
+                var old = ghosts.Dequeue();
+                if (old != null) old.Retire();
             }
         }
 
@@ -93,11 +115,13 @@ namespace SoothingStack.Fx
             mr.receiveShadows = false;
 
             Color glow = Color.Lerp(tint, Color.white, 0.35f) * (intensity * brightness);
-            go.AddComponent<GlowBurst>().Begin(glow, radius * 0.75f, radius, seconds, spinDegrees);
+            var burst = go.AddComponent<GlowBurst>();
+            burst.Begin(glow, radius * 0.75f, radius, seconds, spinDegrees);
+            KeepGhost(burst);
         }
     }
 
-    /// <summary>One expanding, turning pattern that fades to a faint ghost, then away. Removes itself when done.</summary>
+    /// <summary>One expanding, turning pattern that settles into a faint ghost and stays until it is retired.</summary>
     public class GlowBurst : MonoBehaviour
     {
         static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -106,6 +130,8 @@ namespace SoothingStack.Fx
         MaterialPropertyBlock block;
         Color colour;
         float from, to, seconds, spin, t;
+        float retireT = -1f;
+        const float RetireSeconds = 2.5f;
         Quaternion startRotation;
 
         public void Begin(Color hdrColour, float fromRadius, float toRadius, float duration, float spinDegrees)
@@ -121,12 +147,38 @@ namespace SoothingStack.Fx
             Apply();
         }
 
+        /// <summary>Fades the ghost out gently, then removes it (only used past the ghost cap).</summary>
+        public void Retire()
+        {
+            if (retireT >= 0f) return;
+            retireT = 0f;
+            enabled = true;
+        }
+
         void Update()
         {
-            t += Time.deltaTime / seconds;
-            if (t * seconds >= GlowEnvelope.Lifetime(seconds))
+            if (retireT >= 0f)
             {
-                Destroy(gameObject);
+                retireT += Time.deltaTime / RetireSeconds;
+                if (retireT >= 1f)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+                var c = colour;
+                c.a = GlowEnvelope.GhostAlpha * (1f - Mathf.SmoothStep(0f, 1f, retireT));
+                block.SetColor(ColorId, c);
+                mr.SetPropertyBlock(block);
+                return;
+            }
+
+            t += Time.deltaTime / seconds;
+            if (t >= 1f)
+            {
+                // Settled: a still, faint ghost. Nothing changes from here, so stop updating.
+                t = 1f;
+                Apply();
+                enabled = false;
                 return;
             }
             Apply();
@@ -136,9 +188,8 @@ namespace SoothingStack.Fx
         {
             float elapsed = t * seconds;
             transform.localScale = Vector3.one * Mathf.Lerp(from, to, GlowEnvelope.Growth(t));
-            // Turns gently while it shines, then drifts very slowly as a ghost.
-            float turn = t <= 1f ? t : 1f + (t - 1f) * 0.15f;
-            transform.localRotation = startRotation * Quaternion.Euler(0f, spin * turn, 0f);
+            // Turns gently while it shines, then rests.
+            transform.localRotation = startRotation * Quaternion.Euler(0f, spin * t, 0f);
             var c = colour;
             c.a = GlowEnvelope.Alpha(elapsed, seconds);
             block.SetColor(ColorId, c);
@@ -146,7 +197,7 @@ namespace SoothingStack.Fx
         }
     }
 
-    /// <summary>Timing curves for a glow burst: bloom in, hold, ease down to a faint ghost, then a 15 s fade.
+    /// <summary>Timing curves for a glow burst: bloom in, hold, then ease down to a faint ghost that stays.
     /// Pure maths so it can be tested.</summary>
     public static class GlowEnvelope
     {
@@ -155,21 +206,17 @@ namespace SoothingStack.Fx
         public const float HoldFraction = 0.45f;
         /// <summary>Brightness of the ghost the burst leaves behind (below the bloom threshold: faint and see-through).</summary>
         public const float GhostAlpha = 0.14f;
-        /// <summary>How long the ghost lingers before it is gone.</summary>
-        public const float GhostSeconds = 15f;
-
-        /// <summary>Total time on screen: the burst plus its ghost.</summary>
-        public static float Lifetime(float burstSeconds) => burstSeconds + GhostSeconds;
 
         public static float Alpha(float elapsed, float burst)
         {
-            if (burst <= 0f || elapsed <= 0f || elapsed >= Lifetime(burst)) return 0f;
+            if (burst <= 0f || elapsed <= 0f) return 0f;
             if (elapsed < BloomInSeconds) return elapsed / BloomInSeconds;
             float holdEnd = Mathf.Max(BloomInSeconds, burst * HoldFraction);
             if (elapsed <= holdEnd) return 1f;
             if (elapsed < burst)
                 return Mathf.Lerp(1f, GhostAlpha, Mathf.SmoothStep(0f, 1f, (elapsed - holdEnd) / (burst - holdEnd)));
-            return GhostAlpha * (1f - Mathf.SmoothStep(0f, 1f, (elapsed - burst) / GhostSeconds));
+            // The ghost stays on the monolith (ruling R2).
+            return GhostAlpha;
         }
 
         /// <summary>Opens out over the first third of the burst, then drifts the last little way and stays.</summary>

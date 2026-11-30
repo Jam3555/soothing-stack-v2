@@ -40,20 +40,24 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void Glow_HoldsFullBright_ThenLeavesAFaintGhost_ThatFadesOver15Seconds()
+        public void Glow_HoldsFullBright_ThenLeavesAFaintGhost_ThatStays()
         {
             float burst = SacredGeometryFx.PerfectSeconds;
             Assert.AreEqual(0f, GlowEnvelope.Alpha(0f, burst));
             Assert.AreEqual(1f, GlowEnvelope.Alpha(burst * 0.4f, burst));
             Assert.That(GlowEnvelope.Alpha(burst * 0.75f, burst), Is.InRange(0.15f, 0.95f));
-            // End of the burst: a faint ghost, not gone.
             Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst, burst), 1e-4f);
             Assert.That(GlowEnvelope.GhostAlpha, Is.InRange(0.05f, 0.25f));
-            // Still faintly there late in the ghost, gone at 15 s.
-            Assert.Greater(GlowEnvelope.Alpha(burst + 12f, burst), 0f);
-            Assert.AreEqual(15f, GlowEnvelope.GhostSeconds);
-            Assert.AreEqual(0f, GlowEnvelope.Alpha(burst + 15f, burst));
-            Assert.AreEqual(burst + 15f, GlowEnvelope.Lifetime(burst));
+            // Ruling R2: the ghost does not fade away.
+            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst + 600f, burst), 1e-4f);
+        }
+
+        [TestCase(10, 60, 0)]
+        [TestCase(61, 60, 1)]
+        [TestCase(75, 60, 15)]
+        public void Ghosts_OnlyTheOldestPastTheCapRetire(int count, int cap, int expected)
+        {
+            Assert.AreEqual(expected, SacredGeometryFx.GhostsToRetire(count, cap));
         }
 
         [Test]

@@ -7,7 +7,9 @@ namespace SoothingStack.Gameplay
     /// <summary>
     /// A cut-off overhang or a missed block. Gravity pulls it firmly straight into the face it came from (inward
     /// along that face's normal, which is "down" while the face is on top). It stays whole in the air. When it hits
-    /// the cube or a stack it welds on and turns with the cube; if it misses the cube it falls on and fades away.
+    /// the cube or a stack it settles there under gravity, and only once it is at rest does it weld on and turn
+    /// with the cube (welding on first contact froze pieces in mid-air: a fast piece reports contact a frame before
+    /// it touches, and a corner hit froze it tilted on an edge). If it misses the cube it falls on and fades away.
     /// If it has fallen further than the break distance, it fractures into smaller bricks first, and those weld too.
     /// Every sound is a CinderBreak stone impact pitched by height, never a chime.
     /// Welded pieces are just visuals plus colliders for other debris. Stacking maths never reads physics,
@@ -22,6 +24,12 @@ namespace SoothingStack.Gameplay
         const float LostDistance = 30f;
         const float ShrinkSeconds = 0.5f;
         const float FragmentSoundGap = 0.06f;
+        /// <summary>Below this speed (m/s) a piece touching the cube counts as resting.</summary>
+        public const float RestSpeed = 0.25f;
+        /// <summary>How long a piece must rest on the cube before it welds.</summary>
+        public const float RestSeconds = 0.12f;
+        /// <summary>A piece still rocking on the cube after this long welds anyway.</summary>
+        public const float MaxSettleSeconds = 1.5f;
 
         static PhysicsMaterial concrete;
         static float lastFragmentSound;
@@ -42,6 +50,9 @@ namespace SoothingStack.Gameplay
         bool welded;
         float flightTime;
         float shrinkT = -1f;
+        bool touchingCore;
+        float restTime;
+        float touchTime;
         Vector3 shrinkFrom;
         Action<DebrisPiece> onWelded;
 
@@ -89,6 +100,8 @@ namespace SoothingStack.Gameplay
             armedAt = Time.time + 0.05f;
             rb = GetComponent<Rigidbody>();
             rb.useGravity = false;
+            // A sleeping body stops reporting contacts, which would stop it from ever welding.
+            rb.sleepThreshold = 0f;
         }
 
         void InitFragment(MonolithAudio audio, Transform coreTransform, Vector3 localFallDirection, float gravity, float pitch,
@@ -101,10 +114,33 @@ namespace SoothingStack.Gameplay
         /// <summary>World-space gravity direction right now.</summary>
         Vector3 FallDirection => core != null ? core.rotation * fallLocal : Vector3.down;
 
+        /// <summary>True once a piece touching the cube has rested long enough (or rocked too long) to weld.</summary>
+        public static bool ShouldWeld(bool touching, float speed, float restSeconds, float touchSeconds)
+            => touching && (restSeconds >= RestSeconds || touchSeconds >= MaxSettleSeconds);
+
         void FixedUpdate()
         {
             if (welded || rb == null || rb.isKinematic) return;
             rb.AddForce(FallDirection * pull, ForceMode.Acceleration);
+
+            // Contacts from the last physics step. Weld only when the piece is really resting on the surface.
+            if (touchingCore)
+            {
+                touchTime += Time.fixedDeltaTime;
+                bool still = rb.linearVelocity.magnitude < RestSpeed && rb.angularVelocity.magnitude < RestSpeed * 4f;
+                restTime = still ? restTime + Time.fixedDeltaTime : 0f;
+                if (ShouldWeld(true, rb.linearVelocity.magnitude, restTime, touchTime))
+                {
+                    Weld();
+                    return;
+                }
+            }
+            else
+            {
+                restTime = 0f;
+                touchTime = 0f;
+            }
+            touchingCore = false;
         }
 
         void Update()
@@ -120,7 +156,7 @@ namespace SoothingStack.Gameplay
             if (!welded)
             {
                 // A piece that misses the cube entirely falls on into space and fades once it is well past it.
-                flightTime += Time.deltaTime;
+                if (touchTime <= 0f) flightTime += Time.deltaTime;
                 bool gone = core == null || (transform.position - core.position).sqrMagnitude > LostDistance * LostDistance;
                 if (gone || flightTime > MaxFlightSeconds) Retire();
             }
@@ -156,7 +192,9 @@ namespace SoothingStack.Gameplay
 
             if (hitCore)
             {
-                Weld(speed);
+                // Sound on the hit; the weld waits until the piece has settled (see FixedUpdate).
+                touchingCore = true;
+                if (fresh && (speed >= 0.5f || impacts == 0)) PlayImpact();
                 return;
             }
 
@@ -164,10 +202,10 @@ namespace SoothingStack.Gameplay
             if (fresh && speed >= 1f) PlayImpact();
         }
 
-        void Weld(float speed)
+        void Weld()
         {
             welded = true;
-            if (speed >= 0.5f || impacts == 0) PlayImpact();
+            if (impacts == 0) PlayImpact();
             if (rb != null)
             {
                 rb.isKinematic = true;
@@ -233,6 +271,7 @@ namespace SoothingStack.Gameplay
                 go.transform.SetParent(transform.parent, false);
                 go.transform.SetPositionAndRotation(transform.position + worldOffset + awayFromCore * 0.03f, transform.rotation);
                 go.transform.localScale = cell * 0.94f;
+                BrickMesh.Fit(go, cell * 0.94f);
                 go.GetComponent<Renderer>().sharedMaterial = mat;
                 go.GetComponent<Collider>().sharedMaterial = Concrete;
 

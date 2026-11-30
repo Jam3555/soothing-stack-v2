@@ -98,3 +98,25 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - **Glow strength:** brighter lines (HDR 4, thicker strokes) and a wider bloom (threshold 1.0, intensity 1.1, scatter 0.75).
 - **Glow timing:** each burst blooms in over 0.4 s, holds for 45%, then eases down to a faint see-through ghost (14% brightness, below the bloom threshold). The ghost stays where it was earned and fades out over 15 s.
   - Burst lengths are perfect 5 s, combo 8 s, 15-block milestone 11 s, 60-block milestone 14 s.
+
+## Playtest round 5: palette, free view, minimal HUD, environments (2026-11-30)
+- **Rulings:** R1 keeps one fixed glow size per event. R2 keeps the 14% ghost, and the ghost now stays on the monolith instead of fading.
+  - At most 60 ghost patterns are kept; past that the oldest fades out over 2.5 s.
+- **Floating blocks fix:** debris used to weld on the first contact report. A fast piece reports contact a frame before it touches, and a corner hit froze it tilted on an edge, so pieces stuck in mid-air beside the cube.
+  - Now a piece settles under gravity and welds only once it has rested on the cube for 0.12 s, or after 1.5 s of rocking.
+  - Debris never sleeps, so its contact reports keep coming until it welds.
+- **Palette:** bricks wear their face's pastel hue. Up a face's stack they follow v1's height gradient: richest at the bottom (saturation 0.5, value 0.8), paler and brighter by layer 40 (0.13, 0.98), with a 0.14 hue drift (`BlockPalette`).
+- **Concrete:** original procedural tileable concrete (`ConcreteNoise`): value-noise surface, grain and air pits, with a matching normal map. The textures are regenerated from code by the scene builder.
+  - Brick UVs are scaled to the brick's real size (`BrickMesh`, 1.5 units per tile), so slabs, slivers and fragments share one grain.
+- **Free view:**
+  - Mouse wheel / pinch zoom from 0.45× to 3.5× the automatic framing.
+  - Right- or middle-drag, or a two-finger drag, orbits freely; pitch goes from 60° below to 85° above the horizon.
+  - Nothing pulls the view back while inspecting. It eases home when the player taps to drop, or presses C; zoom stays where the player left it.
+- **HUD:**
+  - A slim top strip: small Zen/End/Restart buttons, the score, and one summary line.
+  - A thin face-unlock bar flanked by the next-block and top-face swatches.
+  - Event text shows for 2.5 s then fades. The controls hint shows only until the first block lands.
+- **Environments per core shape:** `CoreShape` → `EnvironmentPreset` asset (Settings/Environments), with built-in defaults in `EnvironmentPresets`.
+  - Each preset sets an original gradient sky (`GradientSky` shader: three-colour gradient, sun glow, drifting haze bands, dither), fog, ambient and key light, and the core tone.
+  - The sky drifts from its start palette to its grown palette as the monolith rises.
+  - The cube uses "Dawn Terrace". Desert Dusk (hexagonal prism), Sea Mist (triangular prism) and Night Bloom (octahedron) are ready for later shapes.
