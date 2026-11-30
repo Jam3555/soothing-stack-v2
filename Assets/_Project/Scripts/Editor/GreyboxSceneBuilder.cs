@@ -85,12 +85,13 @@ namespace SoothingStack.EditorTools
         }
 
         /// <summary>
-        /// Fills the audio library from James's v1 sounds in Assets/_Project/Audio/V1 (kept out of the public repo).
-        /// Missing files just leave a list empty; the game then stays quiet for that cue.
+        /// Fills the audio library. James's own sounds live in Assets/_Project/Audio/Original (tracked, Git LFS).
+        /// Purchased sounds live in Assets/_Project/Audio/V1 (git-ignored, local only). Each clip is looked up
+        /// in Original first, then V1. Missing clips are listed in one clear warning (ruling A3); the game
+        /// then stays quiet for that cue.
         /// </summary>
         public static SoothingAudioLibrary BuildAudioLibrary()
         {
-            const string root = "Assets/_Project/Audio/V1";
             var lib = AssetDatabase.LoadAssetAtPath<SoothingAudioLibrary>(LibraryPath);
             if (lib == null)
             {
@@ -98,31 +99,46 @@ namespace SoothingStack.EditorTools
                 AssetDatabase.CreateAsset(lib, LibraryPath);
             }
 
-            lib.perfectChimes = Clips(root + "/Chimes", "Meditation_Power_Up_2.wav", "Meditation_Power_Up_3.wav", "Meditation_Power_Up_4.wav");
-            lib.celebrationChimes = Clips(root + "/Chimes", "CeleChime1.mp3", "CeleChime2.mp3", "CeleChime3.mp3", "CeleChime4.mp3");
-            lib.superCelebrationChime = AssetDatabase.LoadAssetAtPath<AudioClip>(root + "/Chimes/SuperCeleChime.mp3");
-            lib.chopBreaks = Clips(root + "/Breaks", "break1.wav", "break2.wav", "break3.wav", "break4.wav", "break5.wav", "break6.wav", "break7.wav");
-            lib.debrisImpacts = Clips(root + "/Impacts", "CinderBreak.wav", "CinderBreak2.wav", "CinderBreak3.wav", "CinderBreak4.wav", "CinderBreak5.wav", "CinderBreak6.wav", "CinderBreak7.wav");
-            lib.rubLoops = Clips(root + "/Drags", "BrickDrag_BW.17001-2.wav", "BrickDrag_BW.17002-1.wav", "BrickDrag_BW.17003-1.wav", "BrickDrag_BW.17006-1.wav");
-            lib.music = AssetDatabase.LoadAssetAtPath<AudioClip>(root + "/Music/ambient_1.mp3");
+            var missing = new List<string>();
+            lib.perfectChimes = Clips(missing, "Chimes", "Meditation_Power_Up_2.wav", "Meditation_Power_Up_3.wav", "Meditation_Power_Up_4.wav");
+            lib.celebrationChimes = Clips(missing, "Chimes", "CeleChime1.mp3", "CeleChime2.mp3", "CeleChime3.mp3", "CeleChime4.mp3");
+            lib.superCelebrationChime = Clip(missing, "Chimes", "SuperCeleChime.mp3");
+            lib.chopBreaks = Clips(missing, "Breaks", "break1.wav", "break2.wav", "break3.wav", "break4.wav", "break5.wav", "break6.wav", "break7.wav");
+            lib.debrisImpacts = Clips(missing, "Impacts", "CinderBreak.wav", "CinderBreak2.wav", "CinderBreak3.wav", "CinderBreak4.wav", "CinderBreak5.wav", "CinderBreak6.wav", "CinderBreak7.wav");
+            lib.rubLoops = Clips(missing, "Drags", "BrickDrag_BW.17001-2.wav", "BrickDrag_BW.17002-1.wav", "BrickDrag_BW.17003-1.wav", "BrickDrag_BW.17006-1.wav");
+            lib.music = Clip(missing, "Music", "ambient_1.mp3");
 
             EditorUtility.SetDirty(lib);
-            int total = lib.perfectChimes.Count + lib.celebrationChimes.Count + lib.chopBreaks.Count + lib.debrisImpacts.Count + lib.rubLoops.Count
-                        + (lib.superCelebrationChime != null ? 1 : 0) + (lib.music != null ? 1 : 0);
+            int total = 27 - missing.Count;
             Debug.Log($"[GreyboxSceneBuilder] Audio library: {total}/27 clips found");
+            if (missing.Count > 0)
+            {
+                Debug.LogWarning($"[GreyboxSceneBuilder] {missing.Count} sound(s) are missing, so those cues will be silent. " +
+                                 $"Purchased sounds are not in the public repo; copy them into {V1Root}/<group>/ locally:\n  " +
+                                 string.Join("\n  ", missing));
+            }
             return lib;
         }
 
         const string LibraryPath = "Assets/_Project/Audio/SoothingAudioLibrary.asset";
+        const string OriginalRoot = "Assets/_Project/Audio/Original";
+        const string V1Root = "Assets/_Project/Audio/V1";
 
-        static List<AudioClip> Clips(string folder, params string[] names)
+        static AudioClip Clip(List<string> missing, string group, string file)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{OriginalRoot}/{group}/{file}");
+            if (clip == null) clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{V1Root}/{group}/{file}");
+            if (clip == null) missing.Add($"{group}/{file}");
+            return clip;
+        }
+
+        static List<AudioClip> Clips(List<string> missing, string group, params string[] files)
         {
             var list = new List<AudioClip>();
-            foreach (var n in names)
+            foreach (var f in files)
             {
-                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{folder}/{n}");
+                var clip = Clip(missing, group, f);
                 if (clip != null) list.Add(clip);
-                else Debug.LogWarning($"[GreyboxSceneBuilder] Missing audio: {folder}/{n}");
             }
             return list;
         }

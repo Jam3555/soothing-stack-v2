@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace SoothingStack.Gameplay
 {
-    /// <summary>Fixed three-quarter view that rises with the monolith, plus a slow orbit on milestones (ruling B8).</summary>
+    /// <summary>
+    /// Fixed three-quarter view of the central cube. It eases up toward the active stack and pulls back as
+    /// the stacks grow outward, plus a slow orbit on milestones (ruling E3).
+    /// </summary>
     [RequireComponent(typeof(Camera))]
     public class CameraRig : MonoBehaviour
     {
@@ -11,9 +14,11 @@ namespace SoothingStack.Gameplay
         [SerializeField] float baseYaw = -40f;
         [SerializeField] float followSharpness = 3f;
         [SerializeField] float orbitSeconds = 6f;
+        [Tooltip("Structure radius that still fits at the base distance.")]
+        [SerializeField] float baseRadius = 3f;
 
-        float targetY;
-        float currentY;
+        float targetY, currentY;
+        float targetScale = 1f, currentScale = 1f;
         float orbitT = -1f;
 
         public Camera Cam { get; private set; }
@@ -23,14 +28,21 @@ namespace SoothingStack.Gameplay
             Cam = GetComponent<Camera>();
         }
 
-        public void SnapTo(float y)
+        public void SnapTo(float focusY, float radius)
         {
-            targetY = currentY = y;
+            Frame(focusY, radius);
+            currentY = targetY;
+            currentScale = targetScale;
             orbitT = -1f;
             Apply(0f);
         }
 
-        public void Follow(float y) => targetY = y;
+        /// <summary>Look toward <paramref name="focusY"/> and stay far enough back to see a structure of this radius.</summary>
+        public void Frame(float focusY, float radius)
+        {
+            targetY = focusY;
+            targetScale = Mathf.Max(1f, (radius + baseRadius) / (2f * baseRadius));
+        }
 
         public void PlayMilestoneOrbit()
         {
@@ -39,14 +51,15 @@ namespace SoothingStack.Gameplay
 
         void LateUpdate()
         {
-            currentY = Mathf.Lerp(currentY, targetY, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            float k = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
+            currentY = Mathf.Lerp(currentY, targetY, k);
+            currentScale = Mathf.Lerp(currentScale, targetScale, k);
 
             float orbitYaw = 0f;
             if (orbitT >= 0f)
             {
                 orbitT += Time.deltaTime / orbitSeconds;
-                float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(orbitT));
-                orbitYaw = s * 360f;
+                orbitYaw = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(orbitT)) * 360f;
                 if (orbitT >= 1f) orbitT = -1f;
             }
             Apply(orbitYaw);
@@ -56,8 +69,8 @@ namespace SoothingStack.Gameplay
         {
             Quaternion yaw = Quaternion.Euler(0f, baseYaw + orbitYaw, 0f);
             Vector3 focus = new Vector3(0f, currentY, 0f);
-            transform.position = focus + yaw * new Vector3(0f, elevation, -distance);
-            transform.LookAt(focus + Vector3.up * 0.5f);
+            transform.position = focus + yaw * new Vector3(0f, elevation * currentScale, -distance * currentScale);
+            transform.LookAt(focus);
         }
     }
 }

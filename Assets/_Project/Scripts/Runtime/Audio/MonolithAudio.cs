@@ -11,7 +11,7 @@ namespace SoothingStack.Audio
     {
         [SerializeField] SoothingAudioLibrary library;
         [SerializeField, Range(0f, 1f)] float masterVolume = 1f;
-        [SerializeField, Range(0f, 1f)] float musicVolume = 0.45f;
+        [SerializeField, Range(0f, 1f)] float musicVolume = 0.75f; // ruling D1
         [SerializeField, Range(0f, 1f)] float rubVolume = 1f;
         [SerializeField] float rubFadeSeconds = 0.1f;
 
