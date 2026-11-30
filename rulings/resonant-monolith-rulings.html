@@ -1,0 +1,197 @@
+<title>Resonant Monolith Rulings</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: single reading column, sticky progress bar, one card per question */
+:root{--bg:#f3f1ec;--fg:#1e1d1a;--mut:#6b675e;--line:#d6d1c5;--card:#fbfaf7;--acc:#5a4a9a;--accbg:#e6e1f4;--ok:#2f6b3a;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#15141a;--fg:#ece8f2;--mut:#a19cae;--line:#34313f;--card:#1d1b24;--acc:#b3a4f0;--accbg:#2c2640;--ok:#7fc58b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15141a;--fg:#ece8f2;--mut:#a19cae;--line:#34313f;--card:#1d1b24;--acc:#b3a4f0;--accbg:#2c2640;--ok:#7fc58b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Georgia,'Times New Roman',serif;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+main{max-width:760px;margin:0 auto}
+h1{font-size:1.6rem;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 20px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;z-index:2}
+.bar b{color:var(--acc)}
+h2{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:32px 0 10px}
+.q{background:var(--card);border:1px solid var(--line);padding:14px 16px;margin:0 0 12px}
+.q.done{border-left:4px solid var(--ok)}
+.q h3{font-size:1rem;margin:0 0 4px}
+.q p{margin:0 0 10px;color:var(--mut);font-size:.92rem}
+label.o{display:flex;gap:10px;align-items:flex-start;padding:6px 8px;cursor:pointer;min-width:0}
+label.o:hover{background:var(--accbg)}
+label.o input{margin-top:5px;flex:none}
+label.o span{min-width:0}
+.rec{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--acc);margin-left:6px;text-transform:uppercase;letter-spacing:.08em}
+input[type=text]{width:100%;margin-top:8px;padding:6px 8px;background:var(--bg);color:var(--fg);border:1px solid var(--line);font:inherit;font-size:.9rem}
+button{font:inherit;background:var(--acc);color:var(--bg);border:0;padding:8px 14px;cursor:pointer}
+button.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+textarea{width:100%;height:200px;background:var(--card);color:var(--fg);border:1px solid var(--line);font:.8rem ui-monospace,Menlo,Consolas,monospace;padding:8px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<main>
+<h1 id="title"></h1>
+<p class="sub" id="intro"></p>
+<div class="bar"><span>Answered <b id="n">0</b> / <b id="t">0</b></span><button id="copy2" class="alt">Copy rulings</button></div>
+<div id="root"></div>
+<h2>Result</h2>
+<textarea id="out" readonly aria-label="Rulings text"></textarea>
+<p><button id="copy">Copy rulings</button> <button id="reset" class="alt">Clear all</button> <span id="msg" class="sub"></span></p>
+</main>
+<script>
+/* ===================== CONFIG: edit this block only ===================== */
+var SHEET_TITLE   = "Resonant Monolith Rulings";
+var SHEET_INTRO   = "Soothing Stack v2: setup and architecture decisions. The v2 folder at Documents\\SoothingStack is an empty git repo; v1 lives at F:\\SoothingStack, and the original template is at F:\\SoothingStack_OG. Pick one per question (checkboxes where marked). Unanswered questions take the recommended option. Copy the result block at the bottom and paste it back into chat.";
+var RESULT_HEADER = "RULINGS " + new Date().toISOString().slice(0,10) + " (Resonant Monolith)";
+var STORAGE_KEY   = "rulings-resonant-monolith-v1";
+var GROUPS = [
+  ["A. Repo and project setup", [
+    {id:"A1", t:"How v2 starts", d:"The v2 folder is empty. v2's core mechanics (a rotating core with gravity) differ a lot from v1's straight stack, and v1's 844-line controller is hard to bend that way.",
+     o:["Fresh Unity project, then port chosen v1 systems and assets into it","Copy all of v1 here and refactor it in place","Create a v2 branch inside the v1 repo instead of a new repo","Show me a port list first, then decide"], r:0},
+    {id:"A2", t:"Unity editor version", d:"v1 and the template use 6000.0.44f1, which is not installed. The only editor installed is Unity 6000.6.9f1 (via Hub 3.11).",
+     o:["6000.6.9f1 (already installed) for v2; leave v1 on its own version","Install 6000.0.44f1 so v2 matches v1 exactly","Install the newest Unity 6 LTS instead"], r:0},
+    {id:"A3", t:"GitHub repo creation", d:"The GitHub CLI (gh) is not installed. Git 2.47 and Git LFS 3.5 are installed.",
+     o:["Install gh with winget; you sign in once, then I create the repo","You create an empty repo on github.com and give me the URL","Stay local-only for now; GitHub later"], r:0},
+    {id:"A4", t:"Repo name under ounick", d:"v1 is ounick/soothing-stack-asmr.",
+     o:["soothing-stack-v2","resonant-monolith","soothing-stack-resonant-monolith"], r:0},
+    {id:"A5", t:"Repo visibility", d:"The repo will contain paid Asset Store packs (Hovl, FX_UI) if we commit them.",
+     o:["Private","Public"], r:0},
+    {id:"A6", t:"Git auth method", d:"v1's remote uses SSH. The only key in .ssh is id_valiant, which has a non-default name, so plain git won't use it unless it's configured.",
+     o:["HTTPS through gh (simplest)","SSH with id_valiant (I add an ssh config entry; you confirm it's on ounick)","SSH with a new key you add to GitHub"], r:0},
+    {id:"A7", t:"Git LFS policy", d:"v1 sends .mat, .prefab, .unity and .anim through LFS. Those are text YAML files, so this breaks diffs and merges.",
+     o:["LFS for binaries only (images, audio, models, psd); scenes, prefabs and materials as plain text","Copy v1's .gitattributes exactly","No LFS at all"], r:0},
+    {id:"A8", t:"Default branch", d:"The empty repo is on main, but your global git default is master.",
+     o:["main","master"], r:0},
+    {id:"A9", t:"Third-party packs in git", d:"DOTween, Hovl Magic Effects and FX_UI are in v1's Assets.",
+     o:["Commit them (private repo only)","Keep them out of git and re-import from the Asset Store on each machine","Only bring them in once v2 actually uses them"], r:2},
+    {id:"A10", t:"Android package id", d:"The brief says com.datacrafttechnologies.soothingstackasmr. Reusing it makes v2 an update to v1's Play listing; a new id makes it a separate app.",
+     o:["Reuse it (v2 replaces v1)","New id, e.g. ...soothingstack2 (separate app)","Decide at first store build"], r:0}
+  ]],
+  ["B. Core design architecture", [
+    {id:"B1", t:"Core shape", d:"Faceted cores keep the chop math planar, so v1's box slicing and UV code still apply. Curved blocks on a sphere need a mesh-slicing system and new UV mapping.",
+     o:["Faceted first (1 face, cube, hexagonal prism, polyhedra); sphere later as a late stage","Faceted only","Spherical core with curved blocks from the start","Greybox both for a week, then pick"], r:0},
+    {id:"B2", t:"Gravity model", d:"How blocks move and settle toward the core.",
+     o:["Scripted placement on rails; only debris uses physics (as in v1)","Full physics: custom gravity toward the core for every block","Scripted, plus a light physics 'settle' wobble on landing"], r:2},
+    {id:"B3", t:"Core rotation control", d:"The player turns the core so a zone faces the incoming block.",
+     o:["Swipe to rotate the core, tap to drop","Tap left or right half to step-rotate; separate drop button","Core auto-rotates; one tap only (closest to v1)"], r:0},
+    {id:"B4", t:"Colour or zone matching", d:"Should matching the block's colour to a face be required or rewarded?",
+     o:["Bonus only: a match gives extra score, chimes and resonance; no penalty","Required: a mismatch counts as a miss","Required in Challenge mode, bonus in Zen mode"], r:2},
+    {id:"B5", t:"Failure model", d:"In v1, one miss ends the run.",
+     o:["Keep one miss = game over","Soft fail: a miss cracks a layer, and three cracks end the run","Two modes: Zen (no fail) and Classic (miss ends run)"], r:2},
+    {id:"B6", t:"How stages progress", d:"When does the core gain faces?",
+     o:["Within a run: the core evolves at milestones (e.g. every 60 blocks, matching v1's cadence)","Separate stages chosen from a map or menu","Both: stages unlock on the map, and each stage evolves within a run"], r:0},
+    {id:"B7", t:"Difficulty levers", d:"v1 has no difficulty ramp. Tick everything v2 should use.", m:1,
+     o:["Block speed ramps up with height","More faces or zones to manage","Smaller perfect window","Core drifts or rotates on its own","Mixed-colour blocks"], r:1},
+    {id:"B8", t:"Camera", d:"A rotating core changes what the camera has to do.",
+     o:["Fixed camera; the core rotates in front of it","Camera orbits a static core","Fixed by default, with a slow cinematic orbit at milestones"], r:2}
+  ]],
+  ["C. What carries over from v1", [
+    {id:"C1", t:"Systems to port", d:"Tick what should come across (adapted, not copied verbatim).", m:1,
+     o:["Audio: rub loop, sequential breaks, height-pitched impacts, chimes","Blessings and affirmation panel","Skins shop and skin list","Object pooler","Camera controller (tween follow and frame tower)","MeshUVAdjuster for sliced pieces","Rune and celebration VFX prefabs","Ads/IAP managers (still disabled)"], r:-1},
+    {id:"C2", t:"Save system", d:"v1 uses BinaryFormatter, which is deprecated, insecure and breaks when fields change.",
+     o:["Versioned JSON file (JsonUtility or Newtonsoft)","PlayerPrefs","JSON now, cloud save later"], r:2},
+    {id:"C3", t:"Input", d:"v1 uses the legacy Input API, even though the Input System package is installed.",
+     o:["New Input System (needed for swipe and gestures)","Legacy Input like v1"], r:0},
+    {id:"C4", t:"What gems buy", d:"Gems are earned every 60 blocks in v1 but have no use.",
+     o:["Unlock new core shapes or stages","Premium skins or blessing sets","Cosmetic core themes (materials, sounds)","Decide after the prototype"], r:3},
+    {id:"C5", t:"Monetisation at launch", d:"v1 shipped with all ads and IAP compiled out.",
+     o:["None at first; design hooks only","Opt-in rewarded ads (continue, double reward)","Rewarded ads plus a Remove Ads/supporter IAP","Decide later"], r:0},
+    {id:"C6", t:"Save migration from v1", d:"This only matters if v2 updates v1's Play listing (see A10).",
+     o:["Import v1 cash, skins and gems if a v1 save exists","Fresh start, with a 'Veteran' gift if a v1 save is found","Fresh start, no migration"], r:1}
+  ]],
+  ["D. How we do it", [
+    {id:"D1", t:"First milestone", d:"What do we build before anything else?",
+     o:["Scaffold the repo, then a greybox prototype: a single-face core with rotation, stacking and chopping","Port the audio and juice first, then mechanics","Write a one-page design doc with Gemini first"], r:0},
+    {id:"D2", t:"Unity Editor work", d:"I can write scripts and YAML, and drive Unity in batch mode for some things. Scene wiring is often faster for you to do by hand.",
+     o:["I write code and files; you open the Editor and wire scenes from my step lists","I try to do everything, including scenes, via files and batch mode; you verify","Mix: I do it where batch mode is reliable, and hand off the rest"], r:2},
+    {id:"D3", t:"Claude and Gemini roles", d:"How the two assistants split the work.",
+     o:["Gemini for design ideation, Claude for implementation and technical calls","Claude does both; Gemini as a second opinion","You relay between them case by case"], r:-1},
+    {id:"D4", t:"Commit and push cadence", d:"How hands-on you want to be with git.",
+     o:["I commit on feature branches freely; you approve merges and pushes to main","Ask before every commit","Commit and push straight to main"], r:0},
+    {id:"D5", t:"v1 and template safety", d:"F:\\SoothingStack (v1) and F:\\SoothingStack_OG (original template) are reference copies.",
+     o:["Both are read-only; I only read from them","v1 may get small fixes; the template stays read-only","Either may be edited"], r:0}
+  ]]
+];
+/* ======================================================================== */
+
+document.getElementById("title").textContent = SHEET_TITLE;
+document.title = SHEET_TITLE;
+document.getElementById("intro").textContent = SHEET_INTRO;
+
+var S = {};
+try { S = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) {}
+var all = [];
+GROUPS.forEach(function (g) { g[1].forEach(function (q) { all.push(q); }); });
+var root = document.getElementById("root");
+function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) {} }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function blank(q) { return { a: q.m ? [] : null, n: "" }; }
+
+function build() {
+  root.innerHTML = "";
+  GROUPS.forEach(function (g) {
+    var h = document.createElement("h2"); h.textContent = g[0]; root.appendChild(h);
+    g[1].forEach(function (q) {
+      var d = document.createElement("div"); d.className = "q"; d.id = "q-" + q.id;
+      var s = S[q.id] || blank(q);
+      var html = "<h3>" + q.id + ". " + q.t + "</h3><p>" + q.d + "</p>";
+      q.o.forEach(function (o, i) {
+        var chk = q.m ? (s.a.indexOf(i) > -1) : (s.a === i);
+        html += '<label class="o"><input type="' + (q.m ? "checkbox" : "radio") + '" name="' + q.id +
+          '" value="' + i + '"' + (chk ? " checked" : "") + '><span>' + o +
+          (q.r === i ? '<span class="rec">recommended</span>' : "") + "</span></label>";
+      });
+      html += '<input type="text" id="note-' + q.id + '" placeholder="Note (optional)" aria-label="Note for ' + q.id +
+        '" value="' + esc(s.n || "") + '">';
+      d.innerHTML = html; root.appendChild(d);
+      d.addEventListener("change", function (e) {
+        if (e.target.type === "text") return;
+        var st = S[q.id] || blank(q), v = +e.target.value;
+        if (q.m) {
+          var i = st.a.indexOf(v);
+          if (e.target.checked && i < 0) st.a.push(v);
+          if (!e.target.checked && i > -1) st.a.splice(i, 1);
+        } else st.a = v;
+        S[q.id] = st; save(); upd();
+      });
+      d.querySelector("input[type=text]").addEventListener("input", function (e) {
+        var st = S[q.id] || blank(q); st.n = e.target.value; S[q.id] = st; save(); upd();
+      });
+    });
+  });
+}
+
+function upd() {
+  var c = 0, L = [RESULT_HEADER];
+  all.forEach(function (q) {
+    var s = S[q.id], el = document.getElementById("q-" + q.id), ok;
+    if (q.m) ok = !!s && (s.a.length > 0 || s.n.length > 0);
+    else ok = !!s && s.a !== null && s.a !== undefined;
+    if (ok) c++;
+    el.className = "q" + (ok ? " done" : "");
+    if (ok) {
+      var ans;
+      if (q.m) ans = s.a.length ? s.a.map(function (i) { return q.o[i]; }).join("; ") : "none";
+      else ans = q.o[s.a];
+      L.push(q.id + " " + q.t + ": " + ans + (s.n ? " | note: " + s.n : ""));
+    } else {
+      L.push(q.id + " " + q.t + ": (unanswered, use recommended)");
+    }
+  });
+  document.getElementById("n").textContent = c;
+  document.getElementById("t").textContent = all.length;
+  document.getElementById("out").value = L.join("\n");
+}
+
+function copy() {
+  var o = document.getElementById("out"), m = document.getElementById("msg");
+  function fb() { o.focus(); o.select(); m.textContent = "Selected. Press copy on your keyboard."; }
+  try { navigator.clipboard.writeText(o.value).then(function () { m.textContent = "Copied."; }, fb); } catch (e) { fb(); }
+}
+document.getElementById("copy").onclick = copy;
+document.getElementById("copy2").onclick = copy;
+document.getElementById("reset").onclick = function () {
+  S = {}; save(); build(); upd(); document.getElementById("msg").textContent = "Cleared.";
+};
+build(); upd();
+</script>
