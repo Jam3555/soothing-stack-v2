@@ -181,6 +181,8 @@ namespace SoothingStack.EditorTools
             }
             material.shader = gel;
             material.SetTexture("_BaseMap", albedo);
+            // Solid bricks with the rock texture kept very dim (playtest round 11).
+            SoothingStack.Gameplay.GelMaterial.SetOpaque(material);
             EditorUtility.SetDirty(material);
             return material;
         }

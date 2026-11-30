@@ -168,3 +168,11 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Locked faces are pale, barely tinted gel instead of dark grey.
 - If it does not read as dreamy, pivot. Candidate pivot raised by James: a sphere core with convex (curved shell)
   slabs stacking on its surface, gravity toward the centre.
+
+## Round 11: solid bricks, no frame, bigger core (playtest)
+
+- Bricks are opaque gel (GelMaterial.SetOpaque) with the rock texture kept very dim (_Cloud 0.3); the soft rim
+  glow and wrapped light stay. The core stays translucent and lit from within.
+- The face plates no longer sit outside the core (they read as a frame); the face's own surface glows, and a
+  full slab is 94% of the face so a glowing rim shows round each stack.
+- Core edge 3 -> 3.45 (15% larger).

@@ -72,15 +72,15 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void FaceGlow_CoversTheWholePlate_WhichIsSlightlyWiderThanASlab()
+        public void FaceGlow_CoversTheFace_WhichIsSlightlyWiderThanASlab()
         {
-            var mesh = FaceHalo.Panel(1.5f * FaceHalo.PlateWidth);
+            var mesh = FaceHalo.Panel(1.5f);
             Assert.AreEqual(4, mesh.vertexCount, "one surface, no frame");
             Assert.AreEqual(2, mesh.triangles.Length / 3);
             Assert.Less(mesh.bounds.size.y, 1e-5f);
-            Assert.AreEqual(1.5f * FaceHalo.PlateWidth, mesh.bounds.extents.x, 1e-4f);
-            Assert.Greater(FaceHalo.PlateWidth, 1f, "the rim shows past a full slab");
-            Assert.Less(FaceHalo.PlateWidth, 1.15f, "only slightly wider");
+            Assert.AreEqual(1.5f, mesh.bounds.extents.x, 1e-4f);
+            Assert.Less(FaceHalo.SlabFraction, 1f, "the rim shows past a full slab");
+            Assert.Greater(FaceHalo.SlabFraction, 0.88f, "only slightly");
             Object.DestroyImmediate(mesh);
         }
 

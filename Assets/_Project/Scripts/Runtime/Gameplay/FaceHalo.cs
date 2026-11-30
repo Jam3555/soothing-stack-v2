@@ -4,17 +4,15 @@ using UnityEngine;
 namespace SoothingStack.Gameplay
 {
     /// <summary>
-    /// The glow on one face of the cube: the face plate itself lights up. The plate is a little wider than a
-    /// full slab, so once bricks stand on it its glowing rim still shows round the base of the stack. The face
+    /// The glow on one face of the cube: the face's own surface lights up. A full slab is a little narrower than
+    /// the face, so once bricks stand on it a glowing rim still shows round the base of the stack. The face
     /// the incoming block belongs on glows brightest with bloom and breathes slowly; other open faces glow
     /// faintly; locked faces stay dark.
     /// </summary>
     public class FaceHalo : MonoBehaviour
     {
-        /// <summary>Face plate width as a multiple of the cube face (and of a full slab): a slim glowing rim shows past the stack.</summary>
-        public const float PlateWidth = 1.06f;
-        /// <summary>Face plate thickness; the glow sits on its top surface.</summary>
-        public const float PlateThickness = 0.06f;
+        /// <summary>A full slab's width as a fraction of the face: a slim glowing rim of the face shows round the stack.</summary>
+        public const float SlabFraction = 0.94f;
 
         /// <summary>Peak brightness of the target face (HDR: above 1, so it blooms).</summary>
         public const float TargetLevel = 1.8f;
@@ -40,12 +38,12 @@ namespace SoothingStack.Gameplay
             return TargetLevel * (1f - BreathDepth * breath);
         }
 
-        /// <param name="halfWidth">Half the width of the face plate.</param>
+        /// <param name="halfWidth">Half the width of the face.</param>
         public static FaceHalo Create(Transform faceRoot, float halfWidth, Material material, Color colour)
         {
             var go = new GameObject("FaceGlow");
             go.transform.SetParent(faceRoot, false);
-            go.transform.localPosition = new Vector3(0f, PlateThickness * 0.5f + 0.002f, 0f);
+            go.transform.localPosition = new Vector3(0f, 0.004f, 0f);
             go.AddComponent<MeshFilter>().sharedMesh = Panel(halfWidth);
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
@@ -76,7 +74,7 @@ namespace SoothingStack.Gameplay
             mr.enabled = shown > 0.01f;
         }
 
-        /// <summary>One flat square covering the whole face plate (XZ plane, facing up): a single surface,
+        /// <summary>One flat square covering the whole face (XZ plane, facing up): a single surface,
         /// so the additive glow is even with no seams or bright corners.</summary>
         public static Mesh Panel(float half)
         {

@@ -14,6 +14,9 @@ Shader "SoothingStack/Gel"
         _RimStrength ("Rim brightness", Range(0, 3)) = 0.7
         _Glow ("Inner glow", Range(0, 4)) = 0.25
         _Transmission ("Light through", Range(0, 2)) = 0.45
+        // Set by GelMaterial: translucent (SrcAlpha / OneMinusSrcAlpha) or opaque (One / Zero).
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 5
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 10
     }
 
     SubShader
@@ -24,7 +27,7 @@ Shader "SoothingStack/Gel"
         {
             Name "Gel"
             Tags { "LightMode" = "UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend [_SrcBlend] [_DstBlend]
             // Depth on, so each brick shows only its near faces (no muddle of its own back faces).
             ZWrite On
             Cull Back
@@ -101,6 +104,31 @@ Shader "SoothingStack/Gel"
                 lit = MixFog(lit, i.fog);
                 return half4(lit, alpha);
             }
+            ENDHLSL
+        }
+
+        // Depth for the opaque bricks (used by URP's depth prepass when it runs).
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _BaseColor;
+                float4 _BaseMap_ST;
+                half _Cloud, _Opacity, _EdgeOpacity, _RimPower, _RimStrength, _Glow, _Transmission;
+            CBUFFER_END
+
+            float4 vert(float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
+            half frag() : SV_Target { return 0; }
             ENDHLSL
         }
     }

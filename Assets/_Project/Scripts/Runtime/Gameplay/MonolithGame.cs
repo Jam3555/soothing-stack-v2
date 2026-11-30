@@ -31,7 +31,7 @@ namespace SoothingStack.Gameplay
 
         [Header("Shape")]
         [SerializeField] float layerHeight = 0.5f;
-        [SerializeField] float coreSize = 3f;
+        [SerializeField] float coreSize = CoreSize;
         [Tooltip("Gap between the sliding block and the stack. 0 = v1 style: it slides flush on the stack and rubs.")]
         [SerializeField] float hoverHeight = 0f;
 
@@ -139,8 +139,9 @@ namespace SoothingStack.Gameplay
 
             if (blockMaterial == null)
             {
-                var shader = Shader.Find("SoothingStack/Gel");
+                var shader = Shader.Find(GelMaterial.ShaderName);
                 blockMaterial = new Material(shader != null ? shader : Shader.Find("Standard"));
+                if (shader != null) GelMaterial.SetOpaque(blockMaterial);
             }
         }
 
@@ -204,8 +205,11 @@ namespace SoothingStack.Gameplay
             var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, CoreGlowColour(coreTone));
             // The core is gel too, a little clearer and lit from within.
             var coreMat = core.GetComponent<Renderer>().sharedMaterial;
-            if (coreMat.HasProperty("_Glow")) coreMat.SetFloat("_Glow", CoreGlow);
-            if (coreMat.HasProperty("_Opacity")) coreMat.SetFloat("_Opacity", CoreOpacity);
+            if (coreMat.HasProperty("_Glow"))
+            {
+                coreMat.SetFloat("_Glow", CoreGlow);
+                GelMaterial.SetTranslucent(coreMat, CoreOpacity);
+            }
             core.GetComponent<Collider>().enabled = true;
 
             float half = coreSize * 0.5f;
@@ -218,16 +222,17 @@ namespace SoothingStack.Gameplay
                 root.localRotation = CubeFaces.Frame(i);
                 root.localPosition = CubeFaces.Normal(i) * half;
 
-                // The plate is a touch wider than a full slab, so its glowing rim shows round the stack.
-                float plateWidth = coreSize * FaceHalo.PlateWidth;
-                var plate = MakeBlock("Plate", root, new Vector3(plateWidth, FaceHalo.PlateThickness, plateWidth), Vector3.zero, LockedColour(i));
-                if (fx.GlowMaterial != null) halos[i] = FaceHalo.Create(root, plateWidth * 0.5f, new Material(fx.GlowMaterial), BlockPalette.Plate(i));
+                // No plate geometry on the outside of the core any more (it read as a frame round the cube):
+                // the face's own surface glows, and the slabs are a touch narrower so a glowing rim shows round them.
+                var plate = MakeBlock("Plate", root, new Vector3(coreSize, 0.01f, coreSize), Vector3.zero, LockedColour(i));
+                plate.GetComponent<Renderer>().enabled = false;
+                if (fx.GlowMaterial != null) halos[i] = FaceHalo.Create(root, half, new Material(fx.GlowMaterial), BlockPalette.Plate(i));
                 faces[i] = new FaceStack
                 {
                     root = root,
                     plate = plate.GetComponent<Renderer>(),
                     topCenter = Vector2.zero,
-                    topSize = new Vector2(coreSize, coreSize),
+                    topSize = new Vector2(coreSize * FaceHalo.SlabFraction, coreSize * FaceHalo.SlabFraction),
                     topY = 0f
                 };
             }
@@ -792,6 +797,9 @@ namespace SoothingStack.Gameplay
         public static Color FaceColour(int face, int layer) => BlockPalette.Block(face, layer);
 
         static Color LockedColour(int face) => BlockPalette.Locked(face);
+
+        /// <summary>Edge of the core cube: 15% larger than the original 3 (playtest round 11).</summary>
+        public const float CoreSize = 3.45f;
 
         /// <summary>Inner glow of the core (the bricks use the material's softer default).</summary>
         public const float CoreGlow = 0.6f;
