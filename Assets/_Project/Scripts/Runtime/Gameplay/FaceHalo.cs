@@ -4,15 +4,17 @@ using UnityEngine;
 namespace SoothingStack.Gameplay
 {
     /// <summary>
-    /// A glowing square frame around one face of the cube, just outside its edges. The face the incoming block
-    /// belongs on glows brightest and breathes slowly; other open faces glow faintly; locked faces stay dark.
-    /// The player orbits or turns the cube to bring a glowing face toward them and stacks there.
+    /// The glow on one face of the cube: the face plate itself lights up. The plate is a little wider than a
+    /// full slab, so once bricks stand on it its glowing rim still shows round the base of the stack. The face
+    /// the incoming block belongs on glows brightest with bloom and breathes slowly; other open faces glow
+    /// faintly; locked faces stay dark.
     /// </summary>
     public class FaceHalo : MonoBehaviour
     {
-        /// <summary>Frame edges as multiples of the face's half-width: it sits just outside the face.</summary>
-        public const float InnerEdge = 1.01f;
-        public const float OuterEdge = 1.1f;
+        /// <summary>Face plate width as a multiple of the cube face (and of a full slab): a slim glowing rim shows past the stack.</summary>
+        public const float PlateWidth = 1.06f;
+        /// <summary>Face plate thickness; the glow sits on its top surface.</summary>
+        public const float PlateThickness = 0.06f;
 
         /// <summary>Peak brightness of the target face (HDR: above 1, so it blooms).</summary>
         public const float TargetLevel = 1.8f;
@@ -38,12 +40,13 @@ namespace SoothingStack.Gameplay
             return TargetLevel * (1f - BreathDepth * breath);
         }
 
+        /// <param name="halfWidth">Half the width of the face plate.</param>
         public static FaceHalo Create(Transform faceRoot, float halfWidth, Material material, Color colour)
         {
-            var go = new GameObject("Halo");
+            var go = new GameObject("FaceGlow");
             go.transform.SetParent(faceRoot, false);
-            go.transform.localPosition = new Vector3(0f, 0.012f, 0f);
-            go.AddComponent<MeshFilter>().sharedMesh = Ring(halfWidth * InnerEdge, halfWidth * OuterEdge);
+            go.transform.localPosition = new Vector3(0f, PlateThickness * 0.5f + 0.002f, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = Panel(halfWidth);
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -73,32 +76,20 @@ namespace SoothingStack.Gameplay
             mr.enabled = shown > 0.01f;
         }
 
-        /// <summary>A flat square frame in the XZ plane: four mitred strips that meet without overlapping,
-        /// so the additive glow has no bright corners.</summary>
-        public static Mesh Ring(float inner, float outer)
+        /// <summary>One flat square covering the whole face plate (XZ plane, facing up): a single surface,
+        /// so the additive glow is even with no seams or bright corners.</summary>
+        public static Mesh Panel(float half)
         {
-            var v = new List<Vector3>();
-            var t = new List<int>();
-            Vector2[] o = { new Vector2(-outer, -outer), new Vector2(outer, -outer), new Vector2(outer, outer), new Vector2(-outer, outer) };
-            Vector2[] i = { new Vector2(-inner, -inner), new Vector2(inner, -inner), new Vector2(inner, inner), new Vector2(-inner, inner) };
-            for (int k = 0; k < 4; k++)
+            var mesh = new Mesh { name = "FaceGlow" };
+            mesh.SetVertices(new List<Vector3>
             {
-                int n = (k + 1) % 4, s = v.Count;
-                v.Add(new Vector3(o[k].x, 0f, o[k].y));
-                v.Add(new Vector3(o[n].x, 0f, o[n].y));
-                v.Add(new Vector3(i[n].x, 0f, i[n].y));
-                v.Add(new Vector3(i[k].x, 0f, i[k].y));
-                t.Add(s); t.Add(s + 1); t.Add(s + 2);
-                t.Add(s); t.Add(s + 2); t.Add(s + 3);
-            }
-            var mesh = new Mesh { name = "FaceHalo" };
-            mesh.SetVertices(v);
-            var uv = new List<Vector2>();
-            var col = new List<Color>();
-            for (int k = 0; k < v.Count; k++) { uv.Add(new Vector2(0.5f, 0.5f)); col.Add(Color.white); }
-            mesh.SetUVs(0, uv);
-            mesh.SetColors(col);
-            mesh.SetTriangles(t, 0);
+                new Vector3(-half, 0f, -half), new Vector3(-half, 0f, half),
+                new Vector3(half, 0f, half), new Vector3(half, 0f, -half)
+            });
+            // The glow texture's centre is solid, so every pixel samples full strength.
+            mesh.SetUVs(0, new List<Vector2> { new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f) });
+            mesh.SetColors(new List<Color> { Color.white, Color.white, Color.white, Color.white });
+            mesh.SetTriangles(new List<int> { 0, 1, 2, 0, 2, 3 }, 0);
             mesh.RecalculateBounds();
             return mesh;
         }

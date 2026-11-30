@@ -214,8 +214,10 @@ namespace SoothingStack.Gameplay
                 root.localRotation = CubeFaces.Frame(i);
                 root.localPosition = CubeFaces.Normal(i) * half;
 
-                var plate = MakeBlock("Plate", root, new Vector3(coreSize * 0.9f, 0.06f, coreSize * 0.9f), Vector3.zero, LockedColour(i));
-                if (fx.GlowMaterial != null) halos[i] = FaceHalo.Create(root, half, new Material(fx.GlowMaterial), BlockPalette.Plate(i));
+                // The plate is a touch wider than a full slab, so its glowing rim shows round the stack.
+                float plateWidth = coreSize * FaceHalo.PlateWidth;
+                var plate = MakeBlock("Plate", root, new Vector3(plateWidth, FaceHalo.PlateThickness, plateWidth), Vector3.zero, LockedColour(i));
+                if (fx.GlowMaterial != null) halos[i] = FaceHalo.Create(root, plateWidth * 0.5f, new Material(fx.GlowMaterial), BlockPalette.Plate(i));
                 faces[i] = new FaceStack
                 {
                     root = root,
