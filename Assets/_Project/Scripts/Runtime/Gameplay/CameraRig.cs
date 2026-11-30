@@ -12,10 +12,12 @@ namespace SoothingStack.Gameplay
         [SerializeField] float distance = 11f;
         [SerializeField] float elevation = 7.5f;
         [SerializeField] float baseYaw = -40f;
-        [SerializeField] float followSharpness = 3f;
+        [SerializeField] float followSharpness = 2.5f;
         [SerializeField] float orbitSeconds = 6f;
         [Tooltip("Structure radius that still fits at the base distance.")]
         [SerializeField] float baseRadius = 3f;
+        [Tooltip("Closest zoom (fraction of the base distance), used for a fresh 0-block face.")]
+        [SerializeField] float minZoom = 0.92f;
 
         float targetY, currentY;
         float targetScale = 1f, currentScale = 1f;
@@ -37,11 +39,14 @@ namespace SoothingStack.Gameplay
             Apply(0f);
         }
 
-        /// <summary>Look toward <paramref name="focusY"/> and stay far enough back to see a structure of this radius.</summary>
+        /// <summary>
+        /// Look toward <paramref name="focusY"/> and set the zoom from the height of the stack now on top:
+        /// close in on a fresh face, pulling back smoothly for a tall one.
+        /// </summary>
         public void Frame(float focusY, float radius)
         {
             targetY = focusY;
-            targetScale = Mathf.Max(1f, (radius + baseRadius) / (2f * baseRadius));
+            targetScale = Mathf.Max(minZoom, (radius + baseRadius) / (2f * baseRadius));
         }
 
         public void PlayMilestoneOrbit()

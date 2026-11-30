@@ -4,6 +4,7 @@ using System.IO;
 using SoothingStack.Audio;
 using SoothingStack.Controls;
 using SoothingStack.Core;
+using SoothingStack.Fx;
 using UnityEngine;
 
 namespace SoothingStack.Gameplay
@@ -50,8 +51,13 @@ namespace SoothingStack.Gameplay
         [Tooltip("Density used for falling bricks (concrete is about 2.4).")]
         [SerializeField] float brickDensity = 2.4f;
         [Tooltip("A falling piece that drops further than this breaks apart when it lands (ruling C1).")]
-        [SerializeField] float breakFallDistance = 4f;
+        [SerializeField] float breakFallDistance = 3f;
+        [Tooltip("Pull toward the centre of the cube, as a multiple of normal gravity.")]
+        [SerializeField] float radialGravityScale = 1.5f;
+        [Tooltip("Pieces in flight at once; the oldest are removed past this.")]
         [SerializeField] int maxLoosePieces = 90;
+        [Tooltip("Pieces stuck to the cube. They stay for the whole run unless there are more than this.")]
+        [SerializeField] int maxWeldedPieces = 200;
 
         [Header("Mode")]
         [SerializeField] RunMode mode = RunMode.Zen;
@@ -72,7 +78,8 @@ namespace SoothingStack.Gameplay
         CameraRig rig;
 
         MonolithCube cube;
-        Transform floor;
+        SacredGeometryFx fx;
+        readonly Queue<DebrisPiece> welded = new Queue<DebrisPiece>();
         Transform debrisRoot;
         FaceStack[] faces;
 
@@ -85,7 +92,6 @@ namespace SoothingStack.Gameplay
         float tapQueuedAt;
         int debugUnlocks;
         int forcedNextColour = -1;
-        float groundY;
 
         public RunMode Mode => mode;
         public int Score => structure != null ? structure.Count : 0;
@@ -111,6 +117,7 @@ namespace SoothingStack.Gameplay
             audioOut = GetOrAdd<MonolithAudio>(gameObject);
             input = GetOrAdd<PointerDragInput>(gameObject);
             GetOrAdd<GreyboxHud>(gameObject);
+            fx = GetOrAdd<SacredGeometryFx>(gameObject);
 
             var cam = Camera.main;
             if (cam != null) rig = GetOrAdd<CameraRig>(cam.gameObject);
@@ -158,7 +165,6 @@ namespace SoothingStack.Gameplay
         {
             StopAllCoroutines();
             if (cube != null) Destroy(cube.gameObject);
-            if (floor != null) Destroy(floor.gameObject);
             if (debrisRoot != null) Destroy(debrisRoot.gameObject);
             current = null;
 
@@ -196,16 +202,8 @@ namespace SoothingStack.Gameplay
                 };
             }
 
-            // Ground far below the floating cube, for falling bricks to land on, break on and sound against.
-            var floorGo = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floorGo.name = "Ground";
-            floor = floorGo.transform;
-            floor.SetParent(transform, false);
-            floor.localScale = new Vector3(12f, 1f, 12f);
-            floorGo.GetComponent<Renderer>().material = Tinted(new Color(0.13f, 0.14f, 0.18f));
-            floorGo.GetComponent<Collider>().sharedMaterial = DebrisPiece.Concrete;
-            groundY = 0f;
-            UpdateGround();
+            // No ground: the cube floats in space and falling pieces are pulled back onto it.
+            welded.Clear();
 
             structure = new MonolithStructure { layerHeight = layerHeight, faceCount = 1 };
             PerfectStreak = 0;
@@ -221,7 +219,7 @@ namespace SoothingStack.Gameplay
             UnlockFace(0, announce: false);
             LastEvent = mode == RunMode.Zen ? "Zen: missed blocks fall away" : "Challenge: a miss or wrong colour ends the run";
 
-            rig?.SnapTo(FocusY(), Radius());
+            rig?.SnapTo(FocusY(), UpFaceRadius());
             SpawnNext();
         }
 
@@ -270,7 +268,7 @@ namespace SoothingStack.Gameplay
             }
             audioOut.SetRub(overlapping);
 
-            rig?.Frame(FocusY(), Radius());
+            rig?.Frame(FocusY(), UpFaceRadius());
             UpdateBackground();
         }
 
@@ -384,7 +382,8 @@ namespace SoothingStack.Gameplay
             fs.count++;
             if (Score > Best) Best = Score;
 
-            CuePlan plan = CuePlanner.ForDrop(result.Kind, PerfectStreak, comboEvery);
+            bool reachedMilestone = faceUnlockEvery > 0 && Score % faceUnlockEvery == 0;
+            CuePlan plan = CuePlanner.ForDrop(result.Kind, PerfectStreak, comboEvery, reachedMilestone);
             string what = perfect
                 ? (PerfectStreak > 1 ? $"Perfect x{PerfectStreak}" : "Perfect")
                 : $"Chopped {Mathf.Abs(result.Offset):0.00}";
@@ -397,17 +396,20 @@ namespace SoothingStack.Gameplay
             if (perfect) Brighten(block);
 
             current = null;
-            bool reachedMilestone = faceUnlockEvery > 0 && Score % faceUnlockEvery == 0;
             int scoreAtPlace = Score;
+            Color tint = FaceColour(sliderFace, 0);
+            Vector3 topLocal = new Vector3(newCenter.x, fs.topY + 0.03f, newCenter.y);
+            float footprint = Mathf.Max(newSize.x, newSize.y) * 0.5f;
 
             StartCoroutine(DropUnderGravity(block, finalPos, () =>
             {
                 block.GetComponent<Collider>().enabled = true;
                 audioOut.Play(plan, pitch, PerfectStreak);
+                // Glowing geometry plays from the same success cues as the chimes, so it never shows on a chop.
+                fx.Play(plan.Success, fs.root, topLocal, tint, footprint);
                 dropping = false;
                 cube.Locked = false;
-                UpdateGround();
-                if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace));
+                if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
                 ApplyUnlocks();
                 SpawnNext();
             }));
@@ -461,11 +463,13 @@ namespace SoothingStack.Gameplay
             SpawnNext();
         }
 
-        IEnumerator Milestone(int blockCount)
+        IEnumerator Milestone(int blockCount, Transform faceRoot, Vector3 topLocal, Color tint)
         {
             // A separate success event, after the landing.
             yield return new WaitForSeconds(0.5f);
-            audioOut.Play(CuePlanner.ForMilestone(blockCount, superMilestoneEvery), 1f, PerfectStreak);
+            CuePlan plan = CuePlanner.ForMilestone(blockCount, superMilestoneEvery);
+            audioOut.Play(plan, 1f, PerfectStreak);
+            fx.Play(plan.Success, faceRoot, topLocal, tint, coreSize * 0.5f);
             rig?.PlayMilestoneOrbit();
         }
 
@@ -582,7 +586,8 @@ namespace SoothingStack.Gameplay
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.linearVelocity = velocity;
 
-            go.AddComponent<DebrisPiece>().Init(audioOut, pitch, soundedImpacts, breakFallDistance);
+            go.AddComponent<DebrisPiece>().Init(audioOut, cube.transform, Physics.gravity.magnitude * radialGravityScale,
+                pitch, soundedImpacts, breakFallDistance, OnDebrisWelded);
         }
 
         /// <summary>Keeps the pile bounded: removes the oldest pieces first.</summary>
@@ -615,6 +620,13 @@ namespace SoothingStack.Gameplay
             return coreSize * 0.5f + max;
         }
 
+        /// <summary>Height of the stack on whichever face is on top, from the cube centre (drives the camera zoom).</summary>
+        float UpFaceRadius()
+        {
+            if (cube == null || faces == null) return coreSize * 0.5f;
+            return coreSize * 0.5f + faces[cube.UpFace].topY;
+        }
+
         /// <summary>Camera aim: part way from the cube centre toward the top of the stack facing up.</summary>
         float FocusY()
         {
@@ -624,12 +636,17 @@ namespace SoothingStack.Gameplay
             return 0.55f * upness * (coreSize * 0.5f + faces[up].topY);
         }
 
-        void UpdateGround()
+        void OnDebrisWelded(DebrisPiece piece)
         {
-            // Only ever moves down, so it never pushes up into a stack that points downward.
-            groundY = Mathf.Min(groundY, -(Radius() + 7f));
-            floor.localPosition = new Vector3(0f, groundY, 0f);
+            welded.Enqueue(piece);
+            // Stuck pieces stay for the run; only past the cap do the oldest shrink away.
+            while (welded.Count > maxWeldedPieces)
+            {
+                var old = welded.Dequeue();
+                if (old != null) old.Retire();
+            }
         }
+
 
         GameObject MakeBlock(string name, Transform parent, Vector3 scale, Vector3 localPos, Color color)
         {

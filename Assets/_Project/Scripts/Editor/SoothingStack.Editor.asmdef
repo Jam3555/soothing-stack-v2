@@ -2,7 +2,9 @@
     "name": "SoothingStack.Editor",
     "rootNamespace": "SoothingStack.EditorTools",
     "references": [
-        "SoothingStack.Runtime"
+        "SoothingStack.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"

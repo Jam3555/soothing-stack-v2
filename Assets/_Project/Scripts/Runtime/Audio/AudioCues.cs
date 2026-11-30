@@ -40,14 +40,16 @@ namespace SoothingStack.Audio
     public static class CuePlanner
     {
         /// <param name="perfectStreak">Streak count AFTER this drop.</param>
-        public static CuePlan ForDrop(DropKind kind, int perfectStreak, int comboEvery)
+        /// <param name="milestoneBlock">This block completes a 15/60 milestone. As in v1, the milestone
+        /// celebration takes precedence, so the combo chime is skipped on that block.</param>
+        public static CuePlan ForDrop(DropKind kind, int perfectStreak, int comboEvery, bool milestoneBlock = false)
         {
             var plan = new CuePlan();
             switch (kind)
             {
                 case DropKind.Perfect:
                     plan.Success.Add(SuccessCue.PerfectChime);
-                    if (comboEvery > 0 && perfectStreak > 0 && perfectStreak % comboEvery == 0)
+                    if (!milestoneBlock && comboEvery > 0 && perfectStreak > 0 && perfectStreak % comboEvery == 0)
                         plan.Success.Add(SuccessCue.ComboChime);
                     break;
 

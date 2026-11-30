@@ -1,39 +1,48 @@
+using System;
 using SoothingStack.Audio;
 using UnityEngine;
 
 namespace SoothingStack.Gameplay
 {
     /// <summary>
-    /// A cut-off overhang or a missed block. Falls under real gravity as a heavy, non-bouncy brick and stays
-    /// whole in the air (no mid-air crumble). If it has fallen further than the break distance when it hits,
-    /// it fractures into smaller bricks (ruling C1). Every sound is a stone impact pitched by height, never a
-    /// chime. Pieces clean themselves up a few seconds after coming to rest (ruling C3).
+    /// A cut-off overhang or a missed block. Radial gravity pulls it straight toward the centre of the cube.
+    /// It stays whole in the air, and when it hits the cube or a stack it welds on and turns with the cube.
+    /// If it has fallen further than the break distance, it fractures into smaller bricks first, and those weld too.
+    /// Every sound is a CinderBreak stone impact pitched by height, never a chime.
+    /// Welded pieces are just visuals plus colliders for other debris. Stacking maths never reads physics,
+    /// so they cannot change a slice.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class DebrisPiece : MonoBehaviour
     {
-        const float RestSeconds = 2.5f;
-        const float FragmentRestSeconds = 1.5f;
-        const float ShrinkSeconds = 0.5f;
         const float MinBreakSpeed = 3f;
         const int MaxFragments = 12;
+        const float MaxFlightSeconds = 10f;
+        const float ShrinkSeconds = 0.5f;
+        const float FragmentSoundGap = 0.06f;
 
         static PhysicsMaterial concrete;
+        static float lastFragmentSound;
 
         MonolithAudio audioOut;
         Rigidbody rb;
+        Transform core;
+        float pull;
         float heightPitch;
         int maxImpacts;
         int impacts;
         float armedAt;
-        float spawnY;
+        Vector3 spawnPos;
         float breakDistance;
         bool canBreak;
-        bool broken;
         bool isFragment;
-        float restTime;
+        bool welded;
+        float flightTime;
         float shrinkT = -1f;
         Vector3 shrinkFrom;
+        Action<DebrisPiece> onWelded;
+
+        public bool IsWelded => welded;
 
         /// <summary>Dense, high-friction, zero-bounce material shared by every brick.</summary>
         public static PhysicsMaterial Concrete
@@ -55,33 +64,42 @@ namespace SoothingStack.Gameplay
             }
         }
 
+        /// <param name="coreTransform">The cube; gravity points at its centre and pieces weld to it.</param>
+        /// <param name="radialGravity">Acceleration toward the core, in m/s².</param>
         /// <param name="breakFallDistance">Fall distance after which the piece fractures on impact (0 = never).</param>
-        public void Init(MonolithAudio audio, float pitch, int soundedImpacts, float breakFallDistance)
+        /// <param name="welded">Called once the piece has stuck to the cube.</param>
+        public void Init(MonolithAudio audio, Transform coreTransform, float radialGravity, float pitch,
+                         int soundedImpacts, float breakFallDistance, Action<DebrisPiece> welded)
         {
             audioOut = audio;
+            core = coreTransform;
+            pull = radialGravity;
             heightPitch = pitch;
             maxImpacts = soundedImpacts;
             breakDistance = breakFallDistance;
             canBreak = breakFallDistance > 0f;
-            spawnY = transform.position.y;
+            onWelded = welded;
+            spawnPos = transform.position;
             armedAt = Time.time + 0.05f;
             rb = GetComponent<Rigidbody>();
+            rb.useGravity = false;
         }
 
-        void InitFragment(MonolithAudio audio, float pitch)
+        void InitFragment(MonolithAudio audio, Transform coreTransform, float radialGravity, float pitch, Action<DebrisPiece> welded)
         {
-            Init(audio, pitch, 0, 0f);
+            Init(audio, coreTransform, radialGravity, pitch, 1, 0f, welded);
             isFragment = true;
+        }
+
+        void FixedUpdate()
+        {
+            if (welded || rb == null || rb.isKinematic || core == null) return;
+            Vector3 toCore = core.position - rb.position;
+            if (toCore.sqrMagnitude > 1e-4f) rb.AddForce(toCore.normalized * pull, ForceMode.Acceleration);
         }
 
         void Update()
         {
-            if (transform.position.y < -200f)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
             if (shrinkT >= 0f)
             {
                 shrinkT += Time.deltaTime / ShrinkSeconds;
@@ -90,33 +108,75 @@ namespace SoothingStack.Gameplay
                 return;
             }
 
-            bool resting = rb != null && (rb.IsSleeping()
-                || (rb.linearVelocity.sqrMagnitude < 0.0025f && rb.angularVelocity.sqrMagnitude < 0.01f));
-            restTime = resting ? restTime + Time.deltaTime : 0f;
-
-            if (restTime > (isFragment ? FragmentRestSeconds : RestSeconds))
+            if (!welded)
             {
-                // Settled on the ground: tidy away quietly.
-                shrinkT = 0f;
-                shrinkFrom = transform.localScale;
-                rb.isKinematic = true;
-                var col = GetComponent<Collider>();
-                if (col != null) col.enabled = false;
+                flightTime += Time.deltaTime;
+                if (flightTime > MaxFlightSeconds || core == null) Retire();
             }
         }
 
-        void OnCollisionEnter(Collision collision)
+        /// <summary>Shrinks the piece away quietly (used for the oldest welded pieces when there are too many).</summary>
+        public void Retire()
         {
-            if (broken || Time.time < armedAt) return;
-            float speed = collision.relativeVelocity.magnitude;
+            if (shrinkT >= 0f) return;
+            shrinkT = 0f;
+            shrinkFrom = transform.localScale;
+            if (rb != null) rb.isKinematic = true;
+            var col = GetComponent<Collider>();
+            if (col != null) col.enabled = false;
+        }
 
-            if (canBreak && spawnY - transform.position.y >= breakDistance && speed >= MinBreakSpeed)
+        void OnCollisionEnter(Collision collision) => HandleContact(collision, true);
+
+        // Catches a piece that was already touching the cube when it was armed.
+        void OnCollisionStay(Collision collision) => HandleContact(collision, false);
+
+        void HandleContact(Collision collision, bool fresh)
+        {
+            if (welded || shrinkT >= 0f || Time.time < armedAt) return;
+            float speed = collision.relativeVelocity.magnitude;
+            bool hitCore = core != null && collision.collider.transform.IsChildOf(core);
+
+            if (fresh && canBreak && Vector3.Distance(spawnPos, transform.position) >= breakDistance && speed >= MinBreakSpeed)
             {
                 Shatter();
                 return;
             }
 
-            if (audioOut == null || impacts >= maxImpacts || speed < 1f) return;
+            if (hitCore)
+            {
+                Weld(speed);
+                return;
+            }
+
+            // Two loose pieces knocking together in flight.
+            if (fresh && speed >= 1f) PlayImpact();
+        }
+
+        void Weld(float speed)
+        {
+            welded = true;
+            if (speed >= 0.5f || impacts == 0) PlayImpact();
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+                Destroy(rb);
+                rb = null;
+            }
+            // Becomes part of the cube: turns with it, and other debris can land on it.
+            transform.SetParent(core, true);
+            onWelded?.Invoke(this);
+        }
+
+        void PlayImpact()
+        {
+            if (audioOut == null || impacts >= maxImpacts) return;
+            if (isFragment)
+            {
+                // A shower of fragments should rattle, not roar.
+                if (Time.time - lastFragmentSound < FragmentSoundGap) return;
+                lastFragmentSound = Time.time;
+            }
             impacts++;
             // Stone only: debris never requests a success cue.
             audioOut.PlayMaterial(MaterialCue.DebrisImpact, heightPitch);
@@ -124,9 +184,6 @@ namespace SoothingStack.Gameplay
 
         void Shatter()
         {
-            broken = true;
-            audioOut?.PlayMaterial(MaterialCue.DebrisImpact, heightPitch); // CinderBreak, never a chime
-
             Vector3 size = transform.localScale;
             int nx = Splits(size.x), ny = Splits(size.y), nz = Splits(size.z);
             while (nx * ny * nz > MaxFragments)
@@ -137,17 +194,18 @@ namespace SoothingStack.Gameplay
             }
             if (nx * ny * nz <= 1)
             {
-                // Too small to split: it just lands as a thud.
+                // Too small to split: it just lands as a thud and welds.
                 canBreak = false;
-                broken = false;
-                impacts++;
                 return;
             }
+
+            PlayImpact(); // CinderBreak, never a chime
 
             var mat = GetComponent<Renderer>().sharedMaterial;
             Vector3 cell = new Vector3(size.x / nx, size.y / ny, size.z / nz);
             float fragmentMass = Mathf.Max(0.05f, rb.mass / (nx * ny * nz));
-            Vector3 inherited = rb.linearVelocity * 0.3f;
+            Vector3 inherited = rb.linearVelocity * 0.2f;
+            Vector3 awayFromCore = core != null ? (transform.position - core.position).normalized : Vector3.up;
 
             for (int x = 0; x < nx; x++)
             for (int y = 0; y < ny; y++)
@@ -162,7 +220,7 @@ namespace SoothingStack.Gameplay
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 go.name = "Fragment";
                 go.transform.SetParent(transform.parent, false);
-                go.transform.SetPositionAndRotation(transform.position + worldOffset + Vector3.up * 0.02f, transform.rotation);
+                go.transform.SetPositionAndRotation(transform.position + worldOffset + awayFromCore * 0.03f, transform.rotation);
                 go.transform.localScale = cell * 0.94f;
                 go.GetComponent<Renderer>().sharedMaterial = mat;
                 go.GetComponent<Collider>().sharedMaterial = Concrete;
@@ -172,14 +230,14 @@ namespace SoothingStack.Gameplay
                 frb.angularDamping = 0.3f;
                 frb.interpolation = RigidbodyInterpolation.Interpolate;
                 frb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-                Vector3 outward = worldOffset.sqrMagnitude > 1e-6f ? worldOffset.normalized : Random.onUnitSphere;
-                outward.y = Mathf.Abs(outward.y);
-                frb.linearVelocity = inherited + outward * Random.Range(0.8f, 1.8f) + Vector3.up * Random.Range(0.4f, 1.2f);
-                frb.angularVelocity = Random.insideUnitSphere * 4f;
+                Vector3 spread = worldOffset.sqrMagnitude > 1e-6f ? worldOffset.normalized : UnityEngine.Random.onUnitSphere;
+                frb.linearVelocity = inherited + spread * UnityEngine.Random.Range(0.5f, 1.2f) + awayFromCore * UnityEngine.Random.Range(0.4f, 1f);
+                frb.angularVelocity = UnityEngine.Random.insideUnitSphere * 4f;
 
-                go.AddComponent<DebrisPiece>().InitFragment(audioOut, heightPitch);
+                go.AddComponent<DebrisPiece>().InitFragment(audioOut, core, pull, heightPitch, onWelded);
             }
 
+            welded = true; // stop any further handling on this frame
             Destroy(gameObject);
         }
 

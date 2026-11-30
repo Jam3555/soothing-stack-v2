@@ -44,6 +44,23 @@ namespace SoothingStack.Tests
         }
 
         [Test]
+        public void ComboChime_EveryThirdPerfect_LikeV1()
+        {
+            for (int streak = 1; streak <= 12; streak++)
+            {
+                bool combo = CuePlanner.ForDrop(DropKind.Perfect, streak, 3).Success.Contains(SuccessCue.ComboChime);
+                Assert.AreEqual(streak % 3 == 0, combo, $"streak {streak}");
+            }
+        }
+
+        [Test]
+        public void ComboChime_GivesWayToAMilestoneOnTheSameBlock()
+        {
+            var plan = CuePlanner.ForDrop(DropKind.Perfect, 3, 3, milestoneBlock: true);
+            CollectionAssert.AreEqual(new[] { SuccessCue.PerfectChime }, plan.Success);
+        }
+
+        [Test]
         public void Milestones_AreSuccessOnly_WithSuperEverySixty()
         {
             var normal = CuePlanner.ForMilestone(15, 60);

@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using SoothingStack.Audio;
+using SoothingStack.Fx;
 using SoothingStack.Gameplay;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace SoothingStack.EditorTools
 {
@@ -76,6 +78,20 @@ namespace SoothingStack.EditorTools
             so.FindProperty("blockMaterial").objectReferenceValue = material;
             so.ApplyModifiedPropertiesWithoutUndo();
 
+            // Original sacred geometry glow: our own shader in a material asset, so it is always in the build.
+            var fx = gameGo.AddComponent<SacredGeometryFx>();
+            var fxSo = new SerializedObject(fx);
+            fxSo.FindProperty("glowMaterial").objectReferenceValue = BuildGlowMaterial();
+            fxSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Bloom makes the HDR lines glow.
+            cam.allowHDR = true;
+            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var volumeGo = new GameObject("PostFX");
+            var volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = BuildPostFxProfile();
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
 
@@ -118,6 +134,48 @@ namespace SoothingStack.EditorTools
                                  string.Join("\n  ", missing));
             }
             return lib;
+        }
+
+        const string GlowMaterialPath = "Assets/_Project/Materials/SacredGlow.mat";
+        const string PostFxPath = "Assets/_Project/Settings/GreyboxPostFX.asset";
+
+        static Material BuildGlowMaterial()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(GlowMaterialPath);
+            if (mat != null) return mat;
+            var shader = Shader.Find("SoothingStack/GlowAdditive");
+            if (shader == null)
+            {
+                Debug.LogError("[GreyboxSceneBuilder] SoothingStack/GlowAdditive shader not found.");
+                return null;
+            }
+            mat = new Material(shader) { name = "SacredGlow" };
+            AssetDatabase.CreateAsset(mat, GlowMaterialPath);
+            return mat;
+        }
+
+        static VolumeProfile BuildPostFxProfile()
+        {
+            Directory.CreateDirectory("Assets/_Project/Settings");
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostFxPath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, PostFxPath);
+            }
+            if (!profile.TryGet(out Bloom bloom))
+            {
+                bloom = profile.Add<Bloom>(true);
+                bloom.name = "Bloom";
+                AssetDatabase.AddObjectToAsset(bloom, profile);
+            }
+            // Soft halo that keeps the line pattern readable (a stronger bloom washed it into a white flash).
+            bloom.threshold.Override(1.1f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.55f);
+            EditorUtility.SetDirty(bloom);
+            EditorUtility.SetDirty(profile);
+            return profile;
         }
 
         const string LibraryPath = "Assets/_Project/Audio/SoothingAudioLibrary.asset";

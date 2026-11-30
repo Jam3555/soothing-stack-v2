@@ -65,3 +65,15 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   - Matching colours is required in Challenge (a mismatch ends the run) and gives a bonus in Zen.
   - Playtest keys: N unlocks the next face, Esc or the End run button ends the run.
   - Glowing sacred-geometry effects wait until this loop feels right. Any effects or images that aren't James's own will be rebuilt from scratch.
+
+## Playtest round 2 (2026-11-30)
+- **Radial gravity:** cut-off overhangs and missed blocks fall toward the centre of the cube, and there is no ground. When a piece hits the cube or a stack, it welds on, turns with the cube and plays CinderBreak (never a chime). A piece that falls more than 3 units breaks into bricks first, and those weld too.
+  - Welded pieces stay for the whole run. Only past 200 do the oldest shrink away.
+  - They are visuals plus colliders for other debris. The stacking maths never reads physics, so they cannot change a slice.
+- **Camera:** the zoom follows the height of the stack on the face that is on top. It closes in on a fresh face and pulls back smoothly for a tall one.
+- **Combo chime:** CeleChime1–4, picked at random, plays on every 3rd perfect in a row, as in v1. A 15/60 milestone on the same block takes precedence, also as in v1.
+- **Sacred geometry VFX** (original, generated from maths, with its own `SoothingStack/GlowAdditive` shader plus URP bloom):
+  - Seed of Life on a perfect.
+  - Star-and-seed on a combo.
+  - Metatron's Cube at a 15-block milestone; layered Metatron at 60.
+  - It is driven by the same success cues as the chimes, so a chop or miss can never show a celebration.
