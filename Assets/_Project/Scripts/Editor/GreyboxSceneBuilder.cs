@@ -90,6 +90,8 @@ namespace SoothingStack.EditorTools
             envSo.ApplyModifiedPropertiesWithoutUndo();
 
             var game = gameGo.AddComponent<MonolithGame>();
+            // Heartbeat, focus and error breadcrumbs in Player.log, so playtest reports can be diagnosed headlessly.
+            gameGo.AddComponent<RunDiagnostics>();
             var so = new SerializedObject(game);
             so.FindProperty("blockMaterial").objectReferenceValue = material;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -102,7 +104,10 @@ namespace SoothingStack.EditorTools
 
             // Bloom makes the HDR lines glow.
             cam.allowHDR = true;
-            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var camData = cam.GetUniversalAdditionalCameraData();
+            camData.renderPostProcessing = true;
+            // Safety net: a single NaN pixel must never be spread across the screen by bloom.
+            camData.stopNaN = true;
             var volumeGo = new GameObject("PostFX");
             var volume = volumeGo.AddComponent<Volume>();
             volume.isGlobal = true;

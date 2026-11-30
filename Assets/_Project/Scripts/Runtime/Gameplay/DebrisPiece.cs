@@ -15,7 +15,7 @@ namespace SoothingStack.Gameplay
     /// Welded pieces are just visuals plus colliders for other debris. Stacking maths never reads physics,
     /// so they cannot change a slice.
     /// </summary>
-    [RequireComponent(typeof(Rigidbody))]
+    // No RequireComponent(Rigidbody): welding removes the body so the piece joins the cube's compound collider.
     public class DebrisPiece : MonoBehaviour
     {
         const float MinBreakSpeed = 3f;

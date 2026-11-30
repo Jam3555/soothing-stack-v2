@@ -103,6 +103,20 @@ namespace SoothingStack.Tests
             Assert.AreEqual(0.5f / BrickMesh.UnitsPerTile, hi.y - lo.y, 1e-4f);
         }
 
+        [TestCase(0f)]
+        [TestCase(0.001f)]
+        [TestCase(0.004f)]
+        public void TinyBricks_StillHaveUsableTangents(float edge)
+        {
+            // A zero tangent on a normal-mapped brick lights to NaN, and bloom spreads NaN across the screen.
+            var mesh = BrickMesh.For(new Vector3(edge, 0.5f, 3f));
+            foreach (var t in mesh.tangents)
+            {
+                Assert.IsFalse(float.IsNaN(t.x) || float.IsNaN(t.y) || float.IsNaN(t.z));
+                Assert.Greater(new Vector3(t.x, t.y, t.z).sqrMagnitude, 0.5f);
+            }
+        }
+
         // ---------- Camera ----------
 
         [Test]

@@ -24,8 +24,13 @@ namespace SoothingStack.Gameplay
             mf.sharedMesh = For(size);
         }
 
+        /// <summary>Smallest edge used for UVs. A zero-width edge gives zero tangents, and a normal-mapped
+        /// surface with a zero tangent lights to NaN, which bloom then spreads across the whole screen.</summary>
+        public const float MinUvEdge = 0.02f;
+
         public static Mesh For(Vector3 size)
         {
+            size = new Vector3(Mathf.Max(MinUvEdge, Mathf.Abs(size.x)), Mathf.Max(MinUvEdge, Mathf.Abs(size.y)), Mathf.Max(MinUvEdge, Mathf.Abs(size.z)));
             var key = new Vector3Int(Mathf.RoundToInt(size.x * 100f), Mathf.RoundToInt(size.y * 100f), Mathf.RoundToInt(size.z * 100f));
             if (cache.TryGetValue(key, out var mesh) && mesh != null) return mesh;
             if (source == null)

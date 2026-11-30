@@ -120,3 +120,18 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   - Each preset sets an original gradient sky (`GradientSky` shader: three-colour gradient, sun glow, drifting haze bands, dither), fog, ambient and key light, and the core tone.
   - The sky drifts from its start palette to its grown palette as the monolith rises.
   - The cube uses "Dawn Terrace". Desert Dusk (hexagonal prism), Sea Mist (triangular prism) and Night Bloom (octahedron) are ready for later shapes.
+
+## Crash report after a9bfb29 (2026-11-30)
+- **Findings:**
+  - `Player.log` for the a9bfb29 runs has no exception and no crash marker.
+  - There is no Unity `Crashes` folder and no Windows Error Reporting or Application Hang entry for SoothingStack.exe.
+  - Both instances James started (02:23 and 02:24) were still alive, responding, and paused in the background.
+- **Real defect fixed:** `[RequireComponent(Rigidbody)]` on DebrisPiece stopped welding from removing the body ("Can't remove Rigidbody because DebrisPiece depends on it", logged once per weld). Every welded piece stayed a separate kinematic body nested inside the turning cube instead of joining its compound collider.
+- **Rendering hardening (the likely "looks crashed" cause, which cannot be seen headlessly):** a single NaN pixel spread by bloom turns the screen black. Fixes:
+  - URP Stop-NaN is on for the camera.
+  - Brick UV edges are clamped to at least 0.02, so normal-mapped slivers never get zero tangents.
+  - The sky shader no longer calls `atan2(0,0)` straight up or down, and clamps its output.
+- **Diagnostics:** RunDiagnostics writes `[Run]` lines to `Player.log`: a heartbeat every 10 s (fps, worst frame, score, debris, memory), window focus and pause changes, and a marker on any error.
+- **Regression test:** PlayMode `ActivePlayStressTests` plays the real scene headlessly for 300 s of game time.
+  - It drives perfects, chops, misses, debris welding, turns, face unlocks, and zoom and orbit.
+  - It fails on any logged error, a stalled drop, unbounded debris, or runaway memory, meshes or materials.

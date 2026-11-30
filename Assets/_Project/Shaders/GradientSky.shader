@@ -59,7 +59,9 @@ Shader "SoothingStack/GradientSky"
                 half3 col = y >= 0 ? up : down;
 
                 // Gentle haze bands drifting slowly around the horizon.
-                float band = sin(y * 22.0 + _Time.y * 0.05) * sin(atan2(d.z, d.x) * 3.0 + _Time.y * 0.02);
+                // atan2(0, 0) is undefined (NaN on some GPUs) straight up or down; bloom would spread a NaN pixel over the screen.
+                float az = (abs(d.x) + abs(d.z)) > 1e-4 ? atan2(d.z, d.x) : 0.0;
+                float band = sin(y * 22.0 + _Time.y * 0.05) * sin(az * 3.0 + _Time.y * 0.02);
                 float nearHorizon = 1.0 - smoothstep(0.0, 0.45, abs(y));
                 col = lerp(col, _HorizonColor.rgb * 1.06, saturate(band * 0.5 + 0.5) * nearHorizon * _HazeStrength * 0.35);
 
@@ -70,7 +72,7 @@ Shader "SoothingStack/GradientSky"
                 // Dither to hide gradient banding.
                 float n = frac(sin(dot(i.positionCS.xy, float2(12.9898, 78.233))) * 43758.5453);
                 col += (n - 0.5) / 255.0;
-                return half4(col, 1);
+                return half4(max(col, 0), 1);
             }
             ENDHLSL
         }
