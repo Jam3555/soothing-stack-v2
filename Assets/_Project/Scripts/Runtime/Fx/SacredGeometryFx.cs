@@ -63,20 +63,27 @@ namespace SoothingStack.Fx
                         break;
                     case SuccessCue.ComboChime:
                         Burst(GlowPattern.StarSeed, parent, localPos, tint, ComboRadius, ComboSeconds, -45f, 1.2f);
-                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.02f, Color.white, PerfectRadius * 0.6f, ComboSeconds * 0.8f, 60f, 0.8f);
+                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.02f, Inner(tint), PerfectRadius * 0.6f, ComboSeconds * 0.8f, 60f, 0.8f);
                         break;
                     case SuccessCue.MilestoneChime:
                         Burst(GlowPattern.Metatron, parent, localPos, tint, MilestoneRadius, MilestoneSeconds, 40f, 1.3f);
-                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.03f, Color.white, PerfectRadius * 0.8f, MilestoneSeconds * 0.8f, -30f, 0.8f);
+                        Burst(GlowPattern.SeedOfLife, parent, localPos + Vector3.up * 0.03f, Inner(tint), PerfectRadius * 0.8f, MilestoneSeconds * 0.8f, -30f, 0.8f);
                         break;
                     case SuccessCue.SuperMilestoneChime:
                         Burst(GlowPattern.Metatron, parent, localPos, tint, SuperRadius, SuperSeconds, 60f, 1.5f);
-                        Burst(GlowPattern.Metatron, parent, localPos + Vector3.up * 0.03f, Color.white, SuperRadius * 0.65f, SuperSeconds * 0.9f, -60f, 1f);
+                        Burst(GlowPattern.Metatron, parent, localPos + Vector3.up * 0.03f, Inner(tint), SuperRadius * 0.65f, SuperSeconds * 0.9f, -60f, 1f);
                         Burst(GlowPattern.StarSeed, parent, localPos + Vector3.up * 0.06f, tint, SuperRadius * 0.45f, SuperSeconds * 0.75f, 90f, 1.1f);
                         break;
                 }
             }
         }
+
+        /// <summary>The inner pattern of a layered burst: a paler shade of the same colour.</summary>
+        static Color Inner(Color tint) => Color.Lerp(tint, Color.white, 0.5f);
+
+        /// <summary>Starting turn of a burst, chosen so every pattern comes to rest at the same angle as the
+        /// face (zero), and the ghosts stack up the monolith neatly aligned instead of scattered.</summary>
+        public static float StartYaw(float spinDegrees) => -spinDegrees;
 
         /// <summary>How many of the oldest ghosts to retire so at most <paramref name="cap"/> remain.</summary>
         public static int GhostsToRetire(int count, int cap) => Mathf.Max(0, count - Mathf.Max(0, cap));
@@ -107,14 +114,14 @@ namespace SoothingStack.Fx
             var go = new GameObject("Glow_" + pattern);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.Euler(0f, Random.Range(0f, 60f), 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, StartYaw(spinDegrees), 0f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = glowMaterial;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
-            Color glow = Color.Lerp(tint, Color.white, 0.35f) * (intensity * brightness);
+            Color glow = tint * (intensity * brightness);
             var burst = go.AddComponent<GlowBurst>();
             burst.Begin(glow, radius * 0.75f, radius, seconds, spinDegrees);
             KeepGhost(burst);

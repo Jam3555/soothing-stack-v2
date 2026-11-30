@@ -135,3 +135,10 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - **Regression test:** PlayMode `ActivePlayStressTests` plays the real scene headlessly for 300 s of game time.
   - It drives perfects, chops, misses, debris welding, turns, face unlocks, and zoom and orbit.
   - It fails on any logged error, a stalled drop, unbounded debris, or runaway memory, meshes or materials.
+
+## Round 7 (playtest notes)
+
+- Free view stays put: tapping to drop no longer eases the camera home, so blocks slide and drop from any orbited angle. C / Home still recentres.
+- Sacred geometry always plays at the centre of the face plane (not over the block's offset), and every pattern comes to rest at the face's own angle, so the permanent ghosts stack up in one clean, aligned column.
+- Glow colour follows the stack height: white at the bottom, through lavender to purple by layer 30 (BlockPalette.Glow). Layered bursts use a paler shade of the same colour inside.
+- Zen fail option: 5 misses in a row brings up "Start over / Keep going" (MonolithGame.zenMissLimit, 0 turns it off). No new block until the player picks. A landed block resets the count. Challenge is unchanged.

@@ -63,6 +63,8 @@ namespace SoothingStack.Gameplay
 
         [Header("Mode")]
         [SerializeField] RunMode mode = RunMode.Zen;
+        [Tooltip("Zen: misses in a row before the game offers to start over (0 = never).")]
+        [SerializeField] int zenMissLimit = 5;
 
         class FaceStack
         {
@@ -93,6 +95,7 @@ namespace SoothingStack.Gameplay
         bool dropping;
         bool tapQueued;
         float tapQueuedAt;
+        float ignoreTapsUntil;
         int debugUnlocks;
         int forcedNextColour = -1;
 
@@ -102,6 +105,11 @@ namespace SoothingStack.Gameplay
         public int PerfectStreak { get; private set; }
         public int MatchBonus { get; private set; }
         public bool IsGameOver { get; private set; }
+        /// <summary>Misses in a row (Zen). A landed block resets it.</summary>
+        public int MissStreak { get; private set; }
+        /// <summary>Zen: too many misses in a row; waiting for the player to start over or keep going.</summary>
+        public bool AwaitingMissChoice { get; private set; }
+        public int ZenMissLimit => zenMissLimit;
         public bool EndedByPlayer { get; private set; }
         public string LastEvent { get; private set; } = "";
         public int UnlockedFaces { get; private set; }
@@ -221,6 +229,8 @@ namespace SoothingStack.Gameplay
             MatchBonus = 0;
             IsGameOver = false;
             EndedByPlayer = false;
+            MissStreak = 0;
+            AwaitingMissChoice = false;
             dropping = false;
             tapQueued = false;
             debugUnlocks = 0;
@@ -311,6 +321,8 @@ namespace SoothingStack.Gameplay
 
         void OnTap()
         {
+            // The miss prompt is answered with its buttons; a press that just answered it is not a drop.
+            if (AwaitingMissChoice || Time.unscaledTime < ignoreTapsUntil) return;
             if (IsGameOver)
             {
                 NewRun();
@@ -348,8 +360,7 @@ namespace SoothingStack.Gameplay
             var fs = faces[sliderFace];
             dropping = true;
             cube.Locked = true;
-            // Free inspection ends with a drop: the view eases home (zoom stays as the player left it).
-            rig?.ReturnToPlayView();
+            // The view stays wherever the player has orbited to: blocks keep sliding and dropping from any angle.
             current.enabled = false;
 
             bool match = currentColour == sliderFace;
@@ -372,6 +383,7 @@ namespace SoothingStack.Gameplay
         {
             bool perfect = result.Kind == DropKind.Perfect;
             PerfectStreak = perfect ? PerfectStreak + 1 : 0;
+            MissStreak = 0;
             if (match && UnlockedFaces > 1) MatchBonus++;
             float pitch = HeightPitch();
 
@@ -421,8 +433,8 @@ namespace SoothingStack.Gameplay
 
             current = null;
             int scoreAtPlace = Score;
-            Color tint = FaceColour(sliderFace, 0);
-            Vector3 topLocal = new Vector3(newCenter.x, fs.topY + 0.03f, newCenter.y);
+            Color tint = BlockPalette.Glow(layerIndex);
+            Vector3 topLocal = GlowAnchor(fs.topY);
 
             StartCoroutine(DropUnderGravity(block, finalPos, () =>
             {
@@ -471,13 +483,44 @@ namespace SoothingStack.Gameplay
 
             if (mode == RunMode.Zen)
             {
-                StartCoroutine(SpawnAfter(0.5f));
+                MissStreak++;
+                if (ShouldOfferRestart(MissStreak, zenMissLimit))
+                {
+                    AwaitingMissChoice = true;
+                    LastEvent = $"{MissStreak} misses in a row";
+                }
+                else StartCoroutine(SpawnAfter(0.5f));
             }
             else
             {
                 IsGameOver = true;
                 SaveStructure();
             }
+        }
+
+        /// <summary>True once a Zen run has missed <paramref name="limit"/> blocks in a row (limit 0 = never).</summary>
+        public static bool ShouldOfferRestart(int missStreak, int limit) => limit > 0 && missStreak >= limit;
+
+        /// <summary>Where a success glow plays on a face: always the centre of the face plane, at the stack's
+        /// height, whatever the block's offset, so the ghosts stack up in one clean column.</summary>
+        public static Vector3 GlowAnchor(float topY) => new Vector3(0f, topY + 0.03f, 0f);
+
+        /// <summary>Miss prompt: keep the run and carry on.</summary>
+        public void KeepGoingAfterMisses()
+        {
+            if (!AwaitingMissChoice) return;
+            AwaitingMissChoice = false;
+            MissStreak = 0;
+            ignoreTapsUntil = Time.unscaledTime + 0.3f;
+            LastEvent = "Keep going";
+            SpawnNext();
+        }
+
+        /// <summary>Miss prompt: start a fresh run.</summary>
+        public void StartOverAfterMisses()
+        {
+            ignoreTapsUntil = Time.unscaledTime + 0.3f;
+            NewRun();
         }
 
         IEnumerator SpawnAfter(float seconds)
@@ -523,7 +566,7 @@ namespace SoothingStack.Gameplay
 
         void SpawnNext()
         {
-            if (IsGameOver || current != null) return;
+            if (IsGameOver || AwaitingMissChoice || current != null) return;
             int colour = forcedNextColour >= 0 ? forcedNextColour : Random.Range(0, UnlockedFaces);
             forcedNextColour = -1;
 

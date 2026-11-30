@@ -108,6 +108,21 @@ namespace SoothingStack.Gameplay
                     $"{game.Score} blocks · {game.UnlockedFaces} of {CubeFaces.Count} faces · best {game.Best}\n\nTap to start a new run", line);
             }
 
+            if (game.AwaitingMissChoice)
+            {
+                // Zen has no fail, but a long run of misses offers a fresh start.
+                float pw = w * 0.8f, ph = 190 * s;
+                var panel = new Rect((w - pw) * 0.5f, Screen.height * 0.5f - ph * 0.5f, pw, ph);
+                Fill(panel, new Color(0f, 0f, 0f, 0.45f));
+                GUI.Label(new Rect(panel.x, panel.y + 18 * s, pw, 48 * s), $"{game.MissStreak} misses in a row", title);
+                GUI.Label(new Rect(panel.x, panel.y + 66 * s, pw, 28 * s), "Start over, or keep this monolith going?", line);
+                float pbw = Mathf.Min(200 * s, (pw - 48 * s) * 0.5f), pbh = 44 * s, py = panel.y + ph - pbh - 18 * s;
+                if (GUI.Button(new Rect(panel.center.x - pbw - 8 * s, py, pbw, pbh), "Start over", button))
+                    game.StartOverAfterMisses();
+                if (GUI.Button(new Rect(panel.center.x + 8 * s, py, pbw, pbh), "Keep going", button))
+                    game.KeepGoingAfterMisses();
+            }
+
             // Controls hint only until the first block lands.
             if (game.Score == 0 && !game.IsGameOver)
             {

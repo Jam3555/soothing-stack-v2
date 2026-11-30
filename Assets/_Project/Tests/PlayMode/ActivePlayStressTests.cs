@@ -116,6 +116,7 @@ namespace SoothingStack.Tests
                     nextView = t + Random.Range(1f, 3f);
                 }
                 if (game.IsGameOver) Call("OnTap"); // start again
+                if (game.AwaitingMissChoice) game.KeepGoingAfterMisses();
                 // A player turns back to a coloured face if a turn lands on a locked one.
                 if (!game.UpFaceUnlocked && t >= nextFix)
                 {
@@ -161,6 +162,43 @@ namespace SoothingStack.Tests
             Assert.Less(memEnd - memStart, 300L * 1048576, "memory must not run away: " + report);
             Assert.Less(meshesEnd - meshesStart, 2000, "meshes must not pile up: " + report);
             Assert.Less(materialsEnd - materialsStart, 2000, "materials must not pile up: " + report);
+        }
+
+        [UnityTest]
+        public IEnumerator Zen_FiveMissesFromAnOrbitedView_OffersAFreshStart_AndCanKeepGoing()
+        {
+            Time.timeScale = 4f;
+            var rig = Object.FindAnyObjectByType<CameraRig>();
+            Assert.IsNotNull(rig);
+            Call("OnOrbited", new Vector2(300f, -80f));
+            yield return null;
+
+            int misses = 0;
+            float start = Time.time;
+            while (misses < game.ZenMissLimit && Time.time - start < 120f)
+            {
+                var cur = typeof(MonolithGame).GetField("current", Any).GetValue(game) as SlidingBlock;
+                // Tap only when the block is well clear of the stack, so every drop misses.
+                if (cur != null && cur.enabled && !Dropping && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) > 3.3f)
+                {
+                    int before = game.MissStreak;
+                    Call("OnTap");
+                    if (game.MissStreak == before + 1) misses++;
+                }
+                yield return null;
+            }
+
+            Assert.AreEqual(game.ZenMissLimit, misses, "every deliberate miss should count");
+            Assert.IsTrue(rig.IsInspecting, "dropping no longer snaps the orbited view home");
+            Assert.IsTrue(game.AwaitingMissChoice, "the prompt should be up");
+            Assert.IsFalse(game.HasIncoming, "no new block while the prompt is up");
+            Assert.IsFalse(game.IsGameOver, "Zen still has no game over");
+
+            game.KeepGoingAfterMisses();
+            yield return null;
+            Assert.IsFalse(game.AwaitingMissChoice);
+            Assert.AreEqual(0, game.MissStreak);
+            Assert.IsTrue(game.HasIncoming, "keep going brings the next block");
         }
     }
 }

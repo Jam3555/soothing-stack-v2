@@ -39,6 +39,21 @@ namespace SoothingStack.Core
         /// <summary>An unlocked face's plate: its hue at full richness, a touch deeper than its first brick.</summary>
         public static Color Plate(int face) => Color.HSVToRGB(FaceHues[face], 0.55f, 0.7f);
 
+        /// <summary>Layers over which the sacred geometry glow goes from white to purple.</summary>
+        public const int GlowLayers = 30;
+        /// <summary>The purple the glow reaches high up a stack.</summary>
+        public const float GlowHue = 0.77f;
+        public const float GlowTopSaturation = 0.7f;
+
+        /// <summary>Glow colour for a success at <paramref name="layer"/>: white at the bottom of a stack,
+        /// moving through lavender toward purple as it rises (the same on every face).</summary>
+        public static Color Glow(int layer)
+        {
+            float t = Mathf.Clamp01(layer / (float)GlowLayers);
+            float e = t * t * (3f - 2f * t);
+            return Color.HSVToRGB(GlowHue, GlowTopSaturation * e, 1f);
+        }
+
         /// <summary>A face that is not unlocked yet: a dim hint of its hue.</summary>
         public static Color Locked(int face) => Color.HSVToRGB(FaceHues[face], 0.12f, 0.32f);
     }
