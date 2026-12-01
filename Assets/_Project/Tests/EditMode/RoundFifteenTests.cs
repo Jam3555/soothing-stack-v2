@@ -26,7 +26,7 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void SceneBricks_HaveSubtleReliefAndContactShade_CoreStaysSmooth()
+        public void SceneBricks_HaveSubtleReliefAndContactShade_CoreHasSubtleConcrete()
         {
             var bricks = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/GreyboxStone.mat");
             Assert.IsNotNull(bricks.GetTexture("_BumpMap"));
@@ -35,8 +35,11 @@ namespace SoothingStack.Tests
 
             var core = new Material(bricks);
             GelMaterial.SetTranslucent(core, MonolithGame.CoreOpacity);
-            Assert.AreEqual(0f, core.GetFloat("_BumpScale"));
-            Assert.AreEqual(0f, core.GetFloat("_ContactAO"));
+            GelMaterial.SetCoreConcrete(core);
+            Assert.That(core.GetFloat("_Cloud"), Is.InRange(0.3f, 0.6f), "concrete you can see, gently");
+            Assert.That(core.GetFloat("_BumpScale"), Is.InRange(0.1f, 0.4f), "faint relief");
+            Assert.AreEqual(0f, core.GetFloat("_ContactAO"), "no brick seams on the core");
+            Assert.IsFalse(GelMaterial.IsOpaque(core), "still clear");
             Object.DestroyImmediate(core);
         }
     }

@@ -43,6 +43,17 @@ namespace SoothingStack.Gameplay
             m.renderQueue = (int)RenderQueue.Transparent;
         }
 
+        /// <summary>The core's concrete: a little more visible than in the bricks, with faint relief, still clear and glowing.</summary>
+        public const float CoreConcrete = 0.45f;
+        public const float CoreRelief = 0.3f;
+
+        /// <summary>A subtle concrete texture on the clear core (call after <see cref="SetTranslucent"/>).</summary>
+        public static void SetCoreConcrete(Material m)
+        {
+            if (m.HasProperty("_Cloud")) m.SetFloat("_Cloud", CoreConcrete);
+            if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", m.GetTexture("_BumpMap") != null ? CoreRelief : 0f);
+        }
+
         public static bool IsOpaque(Material m) => m.renderQueue < (int)RenderQueue.AlphaTest + 50 && m.GetFloat("_DstBlend") == (float)BlendMode.Zero;
     }
 }
