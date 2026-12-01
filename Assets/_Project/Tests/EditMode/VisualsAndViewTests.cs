@@ -49,7 +49,7 @@ namespace SoothingStack.Tests
                 Assert.Less(v0, v1);
                 Assert.Less(v1, v2 + 1e-4f);
                 float drift = Mathf.Abs(Mathf.DeltaAngle(h0 * 360f, h2 * 360f)) / 360f;
-                Assert.That(drift, Is.InRange(0.1f, 0.3f), "the hue flows on as it climbs, within the sky's palette");
+                Assert.That(drift, Is.InRange(0.02f, 0.06f), "the hue warms a touch as it climbs, staying in its family");
             }
         }
 

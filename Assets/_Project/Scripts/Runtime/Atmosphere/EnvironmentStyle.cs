@@ -145,7 +145,7 @@ namespace SoothingStack.Atmosphere
                         fogDensity = 0.012f,
                         coreColour = C(0.52f, 0.5f, 0.58f),
                         keyLight = C(1f, 0.95f, 0.9f),
-                        // The dawn sky's own colours: periwinkle, lavender, orchid, rose, coral, apricot.
+                        // Warm golds and ambers, the complement of the lavender dawn sky.
                         blockHueStart = BlockPaletteDefaults.HueStart,
                         blockHueSpan = BlockPaletteDefaults.HueSpan
                     };

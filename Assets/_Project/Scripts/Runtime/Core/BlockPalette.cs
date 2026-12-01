@@ -9,9 +9,10 @@ namespace SoothingStack.Core
     /// </summary>
     public static class BlockPalette
     {
-        /// <summary>The default sky arc (Dawn Terrace): periwinkle through lavender, orchid and rose to apricot.</summary>
-        public const float DefaultHueStart = 0.62f;
-        public const float DefaultHueSpan = 0.48f;
+        /// <summary>The default arc (Dawn Terrace): one warm family, peach through apricot, amber and honey to soft gold,
+        /// the complement of the lavender sky, so blocks and sky work together instead of competing (playtest round 19).</summary>
+        public const float DefaultHueStart = 0.025f;
+        public const float DefaultHueSpan = 0.12f;
         /// <summary>Which step along the arc each face takes, interleaved so neighbouring faces differ clearly.</summary>
         static readonly int[] FaceOrder = { 0, 3, 1, 4, 2, 5 };
 
@@ -36,12 +37,12 @@ namespace SoothingStack.Core
         /// visible step from the one below (v1 moved a fifth of the way to its next colour per block).</summary>
         public const int GradientLayers = 24;
         /// <summary>How far the hue flows on as a stack climbs (v1 cycled the whole wheel; here it stays in the sky's palette).</summary>
-        public const float HueDrift = 0.2f;
+        public const float HueDrift = 0.03f;
 
-        // The face's colour at the base, rising to white (v1: saturation 1 to 0, value 0.5 to 1, kept lighter here).
-        public const float BottomSaturation = 0.55f;
+        // The face's colour at the base, rising to white (v1: saturation 1 to 0, value 0.5 to 1). Subtle: a warm wash.
+        public const float BottomSaturation = 0.42f;
         public const float TopSaturation = 0.02f;
-        public const float BottomValue = 0.86f;
+        public const float BottomValue = 0.92f;
         public const float TopValue = 1f;
 
         /// <summary>Inner glow of a brick at the base and at the top of the gradient (v1: emission 0.01 to 3).</summary>

@@ -20,16 +20,19 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void DawnTerrace_FaceColours_ComeFromItsSky()
+        public void DawnTerrace_FaceColours_AreOneWarmFamily_ComplementingTheSky()
         {
             var style = EnvironmentPresets.For(CoreShape.Cube);
             BlockPalette.UseSkyArc(style.blockHueStart, style.blockHueSpan);
             for (int f = 0; f < CubeFaces.Count; f++)
             {
                 float h = BlockPalette.FaceHues[f];
-                // Periwinkle (0.62) round through violet and rose to apricot (0.1): never green, teal or yellow.
-                bool inArc = h >= 0.6f || h <= 0.11f;
-                Assert.IsTrue(inArc, $"face {f} hue {h:0.00} sits in the dawn sky's colours");
+                // Peach through amber to soft gold (about 10 to 52 degrees): no blues, greens or pinks.
+                Assert.That(h, Is.InRange(0.02f, 0.16f), $"face {f} hue {h:0.00} is warm orange-gold");
+                // ...the complement of the lavender sky overhead (about 230 to 260 degrees).
+                Color.RGBToHSV(style.start.top, out float skyHue, out _, out _);
+                float apart = Mathf.Abs(Mathf.DeltaAngle(h * 360f, skyHue * 360f));
+                Assert.Greater(apart, 120f, $"face {f} sits across the wheel from the sky");
             }
         }
 
@@ -40,7 +43,8 @@ namespace SoothingStack.Tests
             for (int b = a + 1; b < CubeFaces.Count; b++)
             {
                 float d = Mathf.Abs(Mathf.DeltaAngle(BlockPalette.FaceHues[a] * 360f, BlockPalette.FaceHues[b] * 360f));
-                Assert.Greater(d, 30f, $"faces {a} and {b}");
+                Assert.Greater(d, 7f, $"faces {a} and {b}: related, but still told apart");
+                Assert.Less(d, 50f, $"faces {a} and {b}: one family, nothing disparate");
             }
         }
 
@@ -48,7 +52,7 @@ namespace SoothingStack.Tests
         public void EveryEnvironment_HasItsOwnBlockArc()
         {
             foreach (CoreShape shape in System.Enum.GetValues(typeof(CoreShape)))
-                Assert.Greater(EnvironmentPresets.For(shape).blockHueSpan, 0.2f, shape.ToString());
+                Assert.Greater(EnvironmentPresets.For(shape).blockHueSpan, 0.1f, shape.ToString());
         }
     }
 }

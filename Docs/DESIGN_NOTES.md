@@ -247,3 +247,11 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   recoloured to the glow palette (white low, toward purple higher), keeping v1's brightness and fades.
 - Each rune leaves a faint ghost of its rune circle (ruling R2): fades in from 2.5 s to the 5% ghost level by 4.5 s.
 - Prefabs are pre-loaded at start so the first perfect does not stutter.
+
+## Round 19: brighter rune bloom; one warm palette
+
+- Rune lights: runtime copies of v1's legacy additive materials with the tint lifted 4x into HDR (v1's 0.5 tints
+  topped out at the bloom threshold), so every layer blooms strongly. Alpha and fades unchanged.
+- Palette: the six faces are now one warm family, peach (9 deg) through apricot, amber and honey to soft gold
+  (52 deg), about 9 deg apart, at a subtle saturation (0.42 at the base, value 0.92) fading to glowing white. This is
+  the complement of the lavender dawn sky; the clear core and the white-to-lavender glow stay cool against it.
