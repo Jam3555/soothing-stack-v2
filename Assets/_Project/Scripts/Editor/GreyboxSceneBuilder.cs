@@ -171,6 +171,7 @@ namespace SoothingStack.EditorTools
         static Material BuildStoneMaterial()
         {
             var albedo = WriteTexture(AlbedoPath, ConcreteNoise.BuildAlbedo(256, 7), normalMap: false);
+            var normal = WriteTexture(NormalPath, ConcreteNoise.BuildNormal(256, 7, 3.5f), normalMap: true);
             var gel = Shader.Find(GelShader);
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
@@ -181,6 +182,7 @@ namespace SoothingStack.EditorTools
             }
             material.shader = gel;
             material.SetTexture("_BaseMap", albedo);
+            material.SetTexture("_BumpMap", normal);
             // Solid bricks with the rock texture kept very dim (playtest round 11).
             SoothingStack.Gameplay.GelMaterial.SetOpaque(material);
             EditorUtility.SetDirty(material);

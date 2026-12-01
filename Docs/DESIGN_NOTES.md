@@ -207,3 +207,12 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Now: each environment has a sky arc (blockHueStart/Span); the six faces spread along it, interleaved so neighbours
   differ (Dawn Terrace: periwinkle, lavender, orchid, rose, coral, apricot). Up a stack, over 24 layers: hue flows on
   by 0.2, saturation 0.55 -> 0.02, value 0.86 -> 1, and the gel's inner glow 0 -> 2.2 (blooms near the top).
+
+## Round 15: AO, shadows and subtle texture, kept dreamy
+
+- Shadows: bricks cast (ShadowCaster pass); everything gel receives them at 45% strength, tinted lavender
+  (_ShadowTint), never black. The clear core receives but does not cast. Mobile soft shadows on (low quality).
+- AO: screen-space AO (already on the PC renderer) now sees the bricks (DepthNormals pass) and is applied at 60%,
+  tinted like the shadows; plus a cheap contact shade at the base of each brick (14%) that also works on phones.
+- Texture: the rock normal map is back at a whisper (relief 0.25) on top of the dim rock cloudiness (0.3).
+  Glow and rim are unshadowed, so high glowing bricks stay luminous.

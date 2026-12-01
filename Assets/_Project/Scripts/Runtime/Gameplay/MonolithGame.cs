@@ -213,6 +213,8 @@ namespace SoothingStack.Gameplay
                 coreMat.SetFloat("_Glow", CoreGlow);
                 GelMaterial.SetTranslucent(coreMat, CoreOpacity);
             }
+            // The clear core takes soft shadows from the stacks but casts none of its own.
+            core.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             core.GetComponent<Collider>().enabled = true;
 
             float half = coreSize * 0.5f;
