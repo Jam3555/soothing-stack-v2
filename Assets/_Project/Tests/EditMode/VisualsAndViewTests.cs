@@ -36,35 +36,6 @@ namespace SoothingStack.Tests
             }
         }
 
-        [Test]
-        public void Bricks_GetPalerAndBrighterUpTheStack_WithASubtleHueDrift()
-        {
-            for (int face = 0; face < CubeFaces.Count; face++)
-            {
-                Color.RGBToHSV(BlockPalette.Block(face, 0), out float h0, out float s0, out float v0);
-                Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers / 2), out _, out float s1, out float v1);
-                Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers), out float h2, out float s2, out float v2);
-                Assert.Greater(s0, s1);
-                Assert.Greater(s1, s2);
-                Assert.Less(v0, v1);
-                Assert.Less(v1, v2 + 1e-4f);
-                float drift = Mathf.Abs(Mathf.DeltaAngle(h0 * 360f, h2 * 360f)) / 360f;
-                Assert.That(drift, Is.InRange(0.02f, 0.06f), "the hue warms a touch as it climbs, staying in its family");
-            }
-        }
-
-        [Test]
-        public void Bricks_ArePastel()
-        {
-            for (int face = 0; face < CubeFaces.Count; face++)
-            for (int layer = 0; layer < 60; layer += 5)
-            {
-                Color.RGBToHSV(BlockPalette.Block(face, layer), out _, out float s, out float v);
-                Assert.LessOrEqual(s, 0.55f);
-                Assert.GreaterOrEqual(v, 0.75f);
-            }
-        }
-
         // ---------- Concrete ----------
 
         [Test]

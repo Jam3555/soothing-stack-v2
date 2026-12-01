@@ -260,3 +260,15 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - The fade-out is 3 s longer. Rune lights: the rune circle's after-image rises unseen under the bright rune, is still there (60%) when v1's particles vanish at 2.5 s, then eases down over 5 s (was 2 s), settling at 7.5 s.
 - Procedural fallback patterns: every fade-out gets 3 s more; nothing takes longer than 8 s (was 5 s).
 - Resting ghost (R2) is 15% opacity, up 10 points from 5%. Ghosts still stay, still never bloom.
+
+## Round 21: one gradient per level, complementary skies
+- Per-face colours are gone. Each game ("level") uses one of James's six gradients for every block on every face:
+  Orchid Dawn (level 1, the cube), Ember Gold, Meadow, Lagoon Sunset, Lilac Haze, Glacier. Nine stops each, sampled
+  from his reference.
+- A stack climbs the whole gradient over 24 layers, deep end (right of the drawing) at the base to the light end at
+  the top, so the palest bricks are the ones that glow most (v1 behaviour). `BlockPalette.DeepEndAtBase` flips it.
+- Each level has its own pastel sky set across the colour wheel from the gradient's key hue (mint for orchid, azure
+  for ember, lavender for meadow, periwinkle for lagoon, pale champagne for lilac, apricot for glacier). The sun,
+  key light and core tint follow the sky; fog, haze and sun position still come from the shape's environment.
+- New games rotate through the levels: game 1 is level 1, each restart moves on, wrapping after 6. A fresh launch
+  starts at level 1.

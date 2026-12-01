@@ -10,25 +10,6 @@ namespace SoothingStack.Tests
     {
         // ---------- stacks step from the face colour to white ----------
 
-        [Test]
-        public void EveryBlock_IsAVisibleStepPalerThanTheOneBelow()
-        {
-            for (int face = 0; face < CubeFaces.Count; face++)
-            {
-                for (int layer = 0; layer < BlockPalette.GradientLayers - 1; layer++)
-                {
-                    Color.RGBToHSV(BlockPalette.Block(face, layer), out _, out float s0, out _);
-                    Color.RGBToHSV(BlockPalette.Block(face, layer + 1), out _, out float s1, out _);
-                    Assert.Greater(s0 - s1, 0.015f, $"face {face} layer {layer}: a step you can see");
-                }
-                Color.RGBToHSV(BlockPalette.Block(face, 0), out _, out float bottom, out _);
-                Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers), out _, out float top, out float vTop);
-                Assert.GreaterOrEqual(bottom, 0.4f, "starts at the face's colour");
-                Assert.LessOrEqual(top, 0.05f, "reaches near white");
-                Assert.GreaterOrEqual(vTop, 0.99f);
-            }
-        }
-
         // ---------- camera glides to a newly opened face ----------
 
         [Test]

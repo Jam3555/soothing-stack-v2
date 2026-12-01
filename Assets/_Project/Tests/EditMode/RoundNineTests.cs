@@ -117,15 +117,5 @@ namespace SoothingStack.Tests
 
         // ---------- Lighter bricks ----------
 
-        [Test]
-        public void Bricks_AreLightAndSoft()
-        {
-            for (int face = 0; face < CubeFaces.Count; face++)
-            {
-                Color.RGBToHSV(BlockPalette.Block(face, 0), out _, out float s, out float v);
-                Assert.LessOrEqual(s, 0.6f, "the face's colour, not a heavy one");
-                Assert.GreaterOrEqual(v, 0.85f, "light, not dark");
-            }
-        }
     }
 }

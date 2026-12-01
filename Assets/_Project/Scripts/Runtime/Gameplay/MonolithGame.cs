@@ -86,6 +86,10 @@ namespace SoothingStack.Gameplay
         PointerDragInput input;
         CameraRig rig;
         MonolithEnvironment environment;
+        int runsStarted;
+
+        /// <summary>The level this game is in (0 = level 1): which gradient the blocks use. Moves on with each new game.</summary>
+        public int Level { get; private set; }
 
         MonolithCube cube;
         SacredGeometryFx fx;
@@ -228,10 +232,11 @@ namespace SoothingStack.Gameplay
             cube = cubeGo.AddComponent<MonolithCube>();
             cube.Init(rig != null ? rig.Cam : Camera.main);
 
+            // Each new game is the next level: one of James's gradients for every block, under its complementary sky.
+            Level = BlockPalette.ForRun(runsStarted++);
+            BlockPalette.UseLevel(Level);
+            environment?.UseLevel(Level);
             Color coreTone = environment != null && environment.Style != null ? environment.Style.coreColour : new Color(0.52f, 0.5f, 0.58f);
-            // The faces take their colours from this environment's sky.
-            if (environment != null && environment.Style != null) BlockPalette.UseSkyArc(environment.Style.blockHueStart, environment.Style.blockHueSpan);
-            else BlockPalette.UseSkyArc(BlockPalette.DefaultHueStart, BlockPalette.DefaultHueSpan);
             var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, CoreGlowColour(coreTone));
             // The core is gel too, a little clearer and lit from within.
             var coreMat = core.GetComponent<Renderer>().sharedMaterial;

@@ -27,13 +27,15 @@ namespace SoothingStack.Atmosphere
 
         Material skyInstance;
         float growth, targetGrowth;
+        EnvironmentStyle shapeStyle;
 
         public CoreShape Shape => shape;
         public EnvironmentStyle Style { get; private set; }
 
         void Awake()
         {
-            Style = Resolve(shape);
+            shapeStyle = Resolve(shape);
+            Style = LevelSkies.Apply(shapeStyle, 0);
             if (skyMaterial != null)
             {
                 skyInstance = new Material(skyMaterial) { name = skyMaterial.name + " (run)" };
@@ -57,6 +59,15 @@ namespace SoothingStack.Atmosphere
                 foreach (var p in presets)
                     if (p != null && p.shape == s && p.style != null) return p.style;
             return EnvironmentPresets.For(s);
+        }
+
+        /// <summary>Puts the world under the sky that complements block gradient <paramref name="level"/> (round 21).</summary>
+        public void UseLevel(int level)
+        {
+            if (shapeStyle == null) shapeStyle = Resolve(shape);
+            Style = LevelSkies.Apply(shapeStyle, level);
+            if (keyLight != null) keyLight.color = Style.keyLight;
+            Apply(growth);
         }
 
         /// <summary>0 for a fresh run up to 1 for a tall monolith.</summary>

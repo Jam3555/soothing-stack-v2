@@ -30,5 +30,3 @@ MonoBehaviour:
     fogDensity: 0.02
     coreColour: {r: 0.46, g: 0.54, b: 0.54, a: 1}
     keyLight: {r: 0.94, g: 0.98, b: 1, a: 1}
-    blockHueStart: 0.28
-    blockHueSpan: 0.36
