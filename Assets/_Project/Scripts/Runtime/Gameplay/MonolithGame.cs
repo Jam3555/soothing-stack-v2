@@ -202,6 +202,9 @@ namespace SoothingStack.Gameplay
             cube.Init(rig != null ? rig.Cam : Camera.main);
 
             Color coreTone = environment != null && environment.Style != null ? environment.Style.coreColour : new Color(0.52f, 0.5f, 0.58f);
+            // The faces take their colours from this environment's sky.
+            if (environment != null && environment.Style != null) BlockPalette.UseSkyArc(environment.Style.blockHueStart, environment.Style.blockHueSpan);
+            else BlockPalette.UseSkyArc(BlockPalette.DefaultHueStart, BlockPalette.DefaultHueSpan);
             var core = MakeBlock("CoreBody", cube.transform, Vector3.one * coreSize, Vector3.zero, CoreGlowColour(coreTone));
             // The core is gel too, a little clearer and lit from within.
             var coreMat = core.GetComponent<Renderer>().sharedMaterial;
@@ -438,6 +441,7 @@ namespace SoothingStack.Gameplay
             BrickMesh.Fit(block.gameObject, block.localScale);
             // Bricks wear their face's colour, following the height gradient up that face's stack.
             SetBlockColour(block, FaceColour(sliderFace, layerIndex));
+            SetBlockGlow(block, BlockPalette.BrickGlow(layerIndex));
             block.localPosition = new Vector3(newCenter.x, hoverY, newCenter.y);
             Vector3 finalPos = new Vector3(newCenter.x, fs.topY + layerHeight * 0.5f, newCenter.y);
 
@@ -634,6 +638,7 @@ namespace SoothingStack.Gameplay
             t.localScale = new Vector3(fs.topSize.x, layerHeight, fs.topSize.y);
             BrickMesh.Fit(current.gameObject, t.localScale);
             current.GetComponent<Renderer>().sharedMaterial.SetColor("_BaseColor", FaceColour(face, fs.count));
+            SetBlockGlow(current.transform, BlockPalette.BrickGlow(fs.count));
 
             // v1 cadence: swing about the face centre (not the drifting stack top), span set by the block's size,
             // always starting from the near (minimum) end.
@@ -781,6 +786,12 @@ namespace SoothingStack.Gameplay
             // Each brick shows a different patch of the concrete, so neighbours never look stamped.
             if (m.HasProperty("_BaseMap")) m.SetTextureOffset("_BaseMap", new Vector2(Random.value, Random.value));
             return m;
+        }
+
+        static void SetBlockGlow(Transform block, float glow)
+        {
+            var mat = block.GetComponent<Renderer>().sharedMaterial;
+            if (mat.HasProperty("_Glow")) mat.SetFloat("_Glow", glow);
         }
 
         static void SetBlockColour(Transform block, Color c)

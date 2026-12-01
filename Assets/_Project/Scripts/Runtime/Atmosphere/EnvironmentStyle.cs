@@ -50,12 +50,21 @@ namespace SoothingStack.Atmosphere
         [Range(0f, 0.05f)] public float fogDensity = 0.012f;
         public Color coreColour = new Color(0.5f, 0.5f, 0.55f);
         public Color keyLight = new Color(1f, 0.96f, 0.9f);
+        [Tooltip("Block colours: the arc of the colour wheel the six faces are spread along, chosen from this sky.")]
+        [Range(0f, 1f)] public float blockHueStart = 0.62f;
+        [Range(0f, 1f)] public float blockHueSpan = 0.48f;
 
         /// <summary>The sky at a growth of 0 (fresh run) to 1 (a tall monolith).</summary>
         public SkyPalette SkyAt(float growth) => SkyPalette.Lerp(start, grown, Mathf.Clamp01(growth));
 
         /// <summary>Fog follows the horizon so distant pieces melt into the sky.</summary>
         public Color FogAt(float growth) => SkyAt(growth).horizon;
+    }
+
+    static class BlockPaletteDefaults
+    {
+        public const float HueStart = SoothingStack.Core.BlockPalette.DefaultHueStart;
+        public const float HueSpan = SoothingStack.Core.BlockPalette.DefaultHueSpan;
     }
 
     /// <summary>Built-in presets, one per core shape. Scene building copies them into editable assets.</summary>
@@ -80,7 +89,10 @@ namespace SoothingStack.Atmosphere
                         hazeBands = 0.35f,
                         fogDensity = 0.014f,
                         coreColour = C(0.62f, 0.52f, 0.46f),
-                        keyLight = C(1f, 0.9f, 0.78f)
+                        keyLight = C(1f, 0.9f, 0.78f),
+                        // Teal sky round through blue and violet to rose, coral and apricot.
+                        blockHueStart = 0.5f,
+                        blockHueSpan = 0.58f
                     };
                 case CoreShape.TriangularPrism:
                     // Sea mist: pale mint and sea-glass, cool grey-green core.
@@ -95,7 +107,10 @@ namespace SoothingStack.Atmosphere
                         hazeBands = 0.5f,
                         fogDensity = 0.02f,
                         coreColour = C(0.46f, 0.54f, 0.54f),
-                        keyLight = C(0.94f, 0.98f, 1f)
+                        keyLight = C(0.94f, 0.98f, 1f),
+                        // Mint, sea-glass and aqua into soft blue.
+                        blockHueStart = 0.28f,
+                        blockHueSpan = 0.36f
                     };
                 case CoreShape.Octahedron:
                     // Night bloom: deep indigo to violet with a moon-white glow, dark slate core.
@@ -110,7 +125,10 @@ namespace SoothingStack.Atmosphere
                         hazeBands = 0.2f,
                         fogDensity = 0.01f,
                         coreColour = C(0.3f, 0.3f, 0.4f),
-                        keyLight = C(0.82f, 0.84f, 1f)
+                        keyLight = C(0.82f, 0.84f, 1f),
+                        // Moonlit cyan through indigo and violet to orchid.
+                        blockHueStart = 0.52f,
+                        blockHueSpan = 0.42f
                     };
                 default:
                     // Cube, "Dawn Terrace": lavender sky, peach horizon, dusty rose below, soft dove-grey core.
@@ -126,7 +144,10 @@ namespace SoothingStack.Atmosphere
                         hazeBands = 0.3f,
                         fogDensity = 0.012f,
                         coreColour = C(0.52f, 0.5f, 0.58f),
-                        keyLight = C(1f, 0.95f, 0.9f)
+                        keyLight = C(1f, 0.95f, 0.9f),
+                        // The dawn sky's own colours: periwinkle, lavender, orchid, rose, coral, apricot.
+                        blockHueStart = BlockPaletteDefaults.HueStart,
+                        blockHueSpan = BlockPaletteDefaults.HueSpan
                     };
             }
         }

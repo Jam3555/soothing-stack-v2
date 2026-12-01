@@ -19,7 +19,7 @@ namespace SoothingStack.Tests
                 {
                     Color.RGBToHSV(BlockPalette.Block(face, layer), out _, out float s0, out _);
                     Color.RGBToHSV(BlockPalette.Block(face, layer + 1), out _, out float s1, out _);
-                    Assert.Greater(s0 - s1, 0.025f, $"face {face} layer {layer}: a step you can see");
+                    Assert.Greater(s0 - s1, 0.02f, $"face {face} layer {layer}: a step you can see");
                 }
                 Color.RGBToHSV(BlockPalette.Block(face, 0), out _, out float bottom, out _);
                 Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers), out _, out float top, out float vTop);

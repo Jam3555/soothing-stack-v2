@@ -3,26 +3,53 @@ using UnityEngine;
 namespace SoothingStack.Core
 {
     /// <summary>
-    /// Soft pastel colours. Each face has its own hue, and its blocks wear that hue (a green face grows green bricks).
-    /// Up a face's stack the colour follows v1's height gradient: richest at the bottom, then lighter, paler and
-    /// brighter as it rises, with a gentle rainbow drift in hue.
+    /// Block colours, following v1's height behaviour: each face starts in its own hue (taken from the environment's
+    /// sky, so the monolith belongs to its world), then as a stack climbs the hue flows on, the colour pales toward
+    /// white, and the bricks glow more and more until the top of a tall stack blooms (v1: emission 0 to 3x).
     /// </summary>
     public static class BlockPalette
     {
-        /// <summary>Hue per face: Top blue, Front peach, Right green, Back violet, Left butter, Bottom rose.</summary>
-        public static readonly float[] FaceHues = { 0.58f, 0.07f, 0.36f, 0.80f, 0.14f, 0.95f };
+        /// <summary>The default sky arc (Dawn Terrace): periwinkle through lavender, orchid and rose to apricot.</summary>
+        public const float DefaultHueStart = 0.62f;
+        public const float DefaultHueSpan = 0.48f;
+        /// <summary>Which step along the arc each face takes, interleaved so neighbouring faces differ clearly.</summary>
+        static readonly int[] FaceOrder = { 0, 3, 1, 4, 2, 5 };
 
-        /// <summary>Layers over which a stack goes from its face's colour to near white. Like v1 (which moved a
-        /// fifth of the way to the next colour per block), every block is a visible step from the one below.</summary>
-        public const int GradientLayers = 12;
-        /// <summary>Total hue drift over the gradient (just a hint).</summary>
-        public const float HueDrift = 0.06f;
+        /// <summary>Hue per face (Top, Front, Right, Back, Left, Bottom), set from the environment by <see cref="UseSkyArc"/>.</summary>
+        public static readonly float[] FaceHues = new float[6];
 
-        // The face's colour at the base, rising in even steps to almost white (playtest round 13).
-        public const float BottomSaturation = 0.45f;
-        public const float TopSaturation = 0.03f;
-        public const float BottomValue = 0.9f;
+        static BlockPalette() => UseSkyArc(DefaultHueStart, DefaultHueSpan);
+
+        /// <summary>Spreads the six face hues along an arc of the colour wheel that sits in the environment's sky.</summary>
+        public static void UseSkyArc(float hueStart, float hueSpan)
+        {
+            if (hueSpan <= 0.01f)
+            {
+                hueStart = DefaultHueStart;
+                hueSpan = DefaultHueSpan;
+            }
+            for (int i = 0; i < FaceHues.Length; i++)
+                FaceHues[i] = Mathf.Repeat(hueStart + hueSpan * FaceOrder[i] / (FaceHues.Length - 1f), 1f);
+        }
+
+        /// <summary>Layers over which a stack goes from its face's colour to glowing white. Every block is a
+        /// visible step from the one below (v1 moved a fifth of the way to its next colour per block).</summary>
+        public const int GradientLayers = 24;
+        /// <summary>How far the hue flows on as a stack climbs (v1 cycled the whole wheel; here it stays in the sky's palette).</summary>
+        public const float HueDrift = 0.2f;
+
+        // The face's colour at the base, rising to white (v1: saturation 1 to 0, value 0.5 to 1, kept lighter here).
+        public const float BottomSaturation = 0.55f;
+        public const float TopSaturation = 0.02f;
+        public const float BottomValue = 0.86f;
         public const float TopValue = 1f;
+
+        /// <summary>Inner glow of a brick at the base and at the top of the gradient (v1: emission 0.01 to 3).</summary>
+        public const float BottomGlow = 0f;
+        public const float TopGlow = 2.2f;
+
+        /// <summary>How much a brick glows at <paramref name="layer"/>: none at the base, building to a bloom at the top.</summary>
+        public static float BrickGlow(int layer) => Mathf.Lerp(BottomGlow, TopGlow, Height(layer));
 
         /// <summary>0 at a face's first layer, 1 at GradientLayers and beyond.</summary>
         public static float Height(int layer) => Mathf.Clamp01(layer / (float)(GradientLayers - 1));

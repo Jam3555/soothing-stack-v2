@@ -199,3 +199,11 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Colours: like v1 (which stepped a fifth of the way to the next palette colour per block), each block is a visible
   step: face colour (S 0.45) to near white (S 0.03) in even steps over 12 layers. The sliding block already shows the
   colour it will have in the stack it is over; the glowing face still marks where it "belongs".
+
+## Round 14: v1 colour and glow as stacks grow, palette from the sky (playtest)
+
+- v1 reference (GameplayController.ApplyHeightBasedMaterial, scene values): over 60 units of height, hue 0.5 -> 3.0,
+  saturation 1 -> 0, value 0.5 -> 1, and emission HSV(hue, sat, 1) x 0.01 -> 3. Blocks glow harder the higher they are.
+- Now: each environment has a sky arc (blockHueStart/Span); the six faces spread along it, interleaved so neighbours
+  differ (Dawn Terrace: periwinkle, lavender, orchid, rose, coral, apricot). Up a stack, over 24 layers: hue flows on
+  by 0.2, saturation 0.55 -> 0.02, value 0.86 -> 1, and the gel's inner glow 0 -> 2.2 (blooms near the top).

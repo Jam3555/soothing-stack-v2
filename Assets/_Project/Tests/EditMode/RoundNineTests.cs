@@ -123,8 +123,8 @@ namespace SoothingStack.Tests
             for (int face = 0; face < CubeFaces.Count; face++)
             {
                 Color.RGBToHSV(BlockPalette.Block(face, 0), out _, out float s, out float v);
-                Assert.LessOrEqual(s, 0.5f, "the face's colour, not a heavy one");
-                Assert.GreaterOrEqual(v, 0.88f, "light, not dark");
+                Assert.LessOrEqual(s, 0.6f, "the face's colour, not a heavy one");
+                Assert.GreaterOrEqual(v, 0.85f, "light, not dark");
             }
         }
     }
