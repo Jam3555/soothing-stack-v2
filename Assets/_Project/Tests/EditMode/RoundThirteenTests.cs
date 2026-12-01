@@ -32,18 +32,31 @@ namespace SoothingStack.Tests
         // ---------- camera glides to a newly opened face ----------
 
         [Test]
-        public void ViewFor_ANewSideFace_LooksStraightAtIt_AndPlayMovesThere()
+        public void EachFace_HasARestingView_ThatIsTheDefaultViewCarriedOntoIt()
         {
+            Vector3 home = CameraRig.RestDirectionFor(Quaternion.identity, -40f, 34f);
             for (int face = 0; face < CubeFaces.Count; face++)
             {
-                Vector3 n = CubeFaces.Normal(face);
-                Vector2 view = CameraRig.ViewFor(n, -40f, 34f);
-                Vector3 camPos = CameraRig.Offset(view.x, view.y, 13f);
-                Quaternion look = Quaternion.LookRotation(-camPos);
+                Quaternion frame = CubeFaces.Frame(face);
+                Vector3 dir = CameraRig.RestDirectionFor(frame, -40f, 34f);
+                Vector3 up = CameraRig.RestUpFor(frame);
+                Assert.AreEqual(Vector3.Angle(Vector3.up, home), Vector3.Angle(up, dir), 0.01f, "same elevation over its face as the default view");
+                Assert.Less(Vector3.Distance(CubeFaces.Normal(face), up), 1e-4f, $"face {face} is 'up' on screen");
                 // Even if play was on the top face, the new face takes over once the camera arrives.
-                int shown = CubeFaces.PresentedFace(Quaternion.identity, camPos.normalized, look * Vector3.up, 0, null);
+                Quaternion look = Quaternion.LookRotation(-dir, up);
+                int shown = CubeFaces.PresentedFace(Quaternion.identity, dir, look * Vector3.up, 0, null);
                 Assert.AreEqual(face, shown, $"face {face}");
             }
+        }
+
+        [Test]
+        public void Faster_EarlierFaces_MilestonesUnchanged()
+        {
+            Assert.AreEqual(1.2f, MonolithGame.SpeedBoost, 1e-4f);
+            Assert.AreEqual(3, MonolithGame.DefaultFaceUnlockEvery);
+            Assert.AreEqual(15, MonolithGame.DefaultMilestoneEvery);
+            Assert.AreEqual(CubeFaces.Count, CubeFaces.UnlockedFaces(15, MonolithGame.DefaultFaceUnlockEvery, 0), "all six open by 15 blocks");
+            Assert.AreEqual(2, CubeFaces.UnlockedFaces(3, MonolithGame.DefaultFaceUnlockEvery, 0), "the second face opens after 3");
         }
 
         // ---------- magic glow ----------

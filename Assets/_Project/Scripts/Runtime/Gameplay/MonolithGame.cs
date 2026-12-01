@@ -37,13 +37,15 @@ namespace SoothingStack.Gameplay
 
         [Header("Feel")]
         [Tooltip("Units per second a block slides across the face (v1: 1).")]
-        [SerializeField, Range(0.3f, 6f)] float blockSpeed = SlideCadence.V1Speed;
+        [SerializeField, Range(0.3f, 6f)] float blockSpeed = SlideCadence.V1Speed * SpeedBoost;
         [SerializeField] float perfectWindowStart = 0.14f;
         [SerializeField] float perfectWindowMin = 0.08f;
         [SerializeField] int blocksToMinWindow = 60;
         [SerializeField] int comboEvery = 3;
         [Tooltip("Solid stacks per milestone. Each milestone also unlocks the next face.")]
-        [SerializeField] int faceUnlockEvery = 15;
+        [SerializeField] int faceUnlockEvery = DefaultFaceUnlockEvery;
+        [Tooltip("Placed blocks between milestone chimes, geometry and the slow orbit.")]
+        [SerializeField] int milestoneEvery = DefaultMilestoneEvery;
         [SerializeField] int superMilestoneEvery = 60;
         [Tooltip("Multiplier on Physics.gravity for the scripted drop of a placed block.")]
         [SerializeField] float dropGravityScale = 2.5f;
@@ -117,6 +119,14 @@ namespace SoothingStack.Gameplay
         public int UnlockedFaces { get; private set; }
         public float PerfectWindow => StackSlicer.PerfectWindowFor(Score, perfectWindowStart, perfectWindowMin, blocksToMinWindow);
         public int FaceUnlockEvery => faceUnlockEvery;
+        public int MilestoneEvery => milestoneEvery;
+
+        /// <summary>Blocks slide 20% faster than v1's cadence (playtest round 16).</summary>
+        public const float SpeedBoost = 1.2f;
+        /// <summary>A new face opens every 3 placed blocks, so all six are in play early (playtest round 16).</summary>
+        public const int DefaultFaceUnlockEvery = 3;
+        /// <summary>Milestones keep their own, slower rhythm.</summary>
+        public const int DefaultMilestoneEvery = 15;
         public bool AllFacesUnlocked => UnlockedFaces >= CubeFaces.Count;
         /// <summary>Solid stacks placed toward the next face unlock.</summary>
         public int ProgressToNextFace => faceUnlockEvery > 0 ? Score % faceUnlockEvery : 0;
@@ -361,7 +371,11 @@ namespace SoothingStack.Gameplay
 
         void OnOrbited(Vector2 pixels) => rig?.Orbit(pixels);
 
-        void OnRecentre() => rig?.ReturnToPlayView();
+        /// <summary>C / Home: glide to the resting view of the face in play.</summary>
+        void OnRecentre()
+        {
+            if (faces != null) rig?.FlyToFace(faces[StackFace].root.rotation, CameraRig.ReturnSeconds);
+        }
 
         void OnTap()
         {
@@ -462,7 +476,7 @@ namespace SoothingStack.Gameplay
             fs.count++;
             if (Score > Best) Best = Score;
 
-            bool reachedMilestone = faceUnlockEvery > 0 && Score % faceUnlockEvery == 0;
+            bool reachedMilestone = milestoneEvery > 0 && Score % milestoneEvery == 0;
             CuePlan plan = CuePlanner.ForDrop(result.Kind, PerfectStreak, comboEvery, reachedMilestone);
             string what = perfect
                 ? (PerfectStreak > 1 ? $"Perfect x{PerfectStreak}" : "Perfect")
@@ -601,7 +615,8 @@ namespace SoothingStack.Gameplay
                 // The next block belongs on the new face, and the camera glides round to show it.
                 forcedNextColour = index;
                 LastEvent = $"New face unlocked: {CubeFaces.Names[index]}";
-                if (cube != null) rig?.FlyTo(cube.transform.rotation * CubeFaces.Normal(index));
+                // ...to that face's resting view: the default view carried onto the new face.
+                rig?.FlyToFace(fs.root.rotation);
             }
         }
 

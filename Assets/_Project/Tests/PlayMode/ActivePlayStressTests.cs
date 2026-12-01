@@ -205,6 +205,35 @@ namespace SoothingStack.Tests
         }
 
         [UnityTest]
+        public IEnumerator ThreeStacks_OpenANewFace_AndTheCameraGlidesToItsRestingView()
+        {
+            Time.timeScale = 3f;
+            var rig = Object.FindAnyObjectByType<CameraRig>();
+            float start = Time.time;
+            while (game.UnlockedFaces < 2 && Time.time - start < 60f)
+            {
+                var cur = typeof(MonolithGame).GetField("current", Any).GetValue(game) as SlidingBlock;
+                if (cur != null && cur.enabled && !Dropping && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) < 0.06f) Call("OnTap");
+                yield return null;
+            }
+            Assert.AreEqual(2, game.UnlockedFaces, "the second face opens after 3 stacks");
+            Assert.AreEqual(3, game.Score);
+            var faces = (System.Array)typeof(MonolithGame).GetField("faces", Any).GetValue(game);
+            object fs = faces.GetValue(1);
+            var root = (Transform)fs.GetType().GetField("root").GetValue(fs);
+
+            float wait = Time.time;
+            while (Time.time - wait < CameraRig.FlySeconds + 0.5f) yield return null;
+            Assert.Less(Vector3.Angle(rig.transform.up, root.up), 35f, "the new face is 'up' on screen, like the default view");
+            Vector3 toCam = (rig.transform.position - root.position).normalized;
+            Assert.AreEqual(Vector3.Angle(Vector3.up, CameraRig.RestDirectionFor(Quaternion.identity, -40f, rig.BasePitch)),
+                Vector3.Angle(root.up, rig.RestDirection), 0.5f, "same elevation over the new face as the default view");
+            Assert.Greater(Vector3.Dot(toCam, root.up), 0.3f, "looking down onto the new face");
+            Assert.AreEqual(1, game.StackFace, "play moves to the new face");
+            Assert.IsFalse(rig.IsInspecting, "this is the face's resting view");
+        }
+
+        [UnityTest]
         public IEnumerator Zen_FiveMissesFromAnOrbitedView_OffersAFreshStart_AndCanKeepGoing()
         {
             Time.timeScale = 4f;

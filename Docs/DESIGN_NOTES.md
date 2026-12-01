@@ -216,3 +216,12 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   tinted like the shadows; plus a cheap contact shade at the base of each brick (14%) that also works on phones.
 - Texture: the rock normal map is back at a whisper (relief 0.25) on top of the dim rock cloudiness (0.3).
   Glow and rim are unshadowed, so high glowing bricks stay luminous.
+
+## Round 16: faster, faces open every 3, a resting camera per face (playtest)
+
+- Blocks slide 20% faster (blockSpeed = v1 speed x 1.2).
+- A new face opens every 3 placed blocks (all six by 15); milestones keep their own rhythm (every 15).
+- Camera rewritten around a direction + "up": each face has a resting view, the default view carried onto that
+  face (same yaw and elevation over it, the face as screen-up, so its stack rises up the screen and blocks fall
+  down it). A new face: glide (2.8 s) to its resting view. C / Home: glide (1.4 s) to the resting view of the face
+  in play. Dragging orbits around the current "up" and takes over from any glide.
