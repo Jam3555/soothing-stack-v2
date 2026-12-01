@@ -255,3 +255,8 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Palette: the six faces are now one warm family, peach (9 deg) through apricot, amber and honey to soft gold
   (52 deg), about 9 deg apart, at a subtle saturation (0.42 at the base, value 0.92) fading to glowing white. This is
   the complement of the lavender dawn sky; the clear core and the white-to-lavender glow stay cool against it.
+
+## Round 20: slower fade, brighter resting ghost
+- The fade-out is 3 s longer. Rune lights: the rune circle's after-image rises unseen under the bright rune, is still there (60%) when v1's particles vanish at 2.5 s, then eases down over 5 s (was 2 s), settling at 7.5 s.
+- Procedural fallback patterns: every fade-out gets 3 s more; nothing takes longer than 8 s (was 5 s).
+- Resting ghost (R2) is 15% opacity, up 10 points from 5%. Ghosts still stay, still never bloom.

@@ -124,12 +124,17 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void RuneGhost_FadesInLate_ToTheFaintGhost_WithinFiveSeconds()
+        public void RuneGhost_LingersAsTheRuneVanishes_ThenFadesSlowlyToA15PercentGhost()
         {
-            float d = SacredGeometryFx.RuneGhostDelay, f = SacredGeometryFx.RuneGhostFade;
-            Assert.AreEqual(0f, GlowBurst.GhostFadeIn(1f, d, f), 1e-5f, "hidden while the rune plays");
-            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowBurst.GhostFadeIn(d + f, d, f), 1e-5f);
-            Assert.LessOrEqual(d + f, GlowEnvelope.MaxSettleSeconds);
+            Assert.AreEqual(0f, GlowBurst.RuneGhostAlpha(0.2f), 1e-5f, "nothing under the rune as it lights");
+            Assert.AreEqual(SacredGeometryFx.RuneLingerAlpha, GlowBurst.RuneGhostAlpha(SacredGeometryFx.RuneHoldSeconds), 1e-5f,
+                "the rune circle is still there when the particles vanish");
+            Assert.AreEqual(5f, SacredGeometryFx.RuneGhostFade, 1e-5f, "3 s longer than the old 2 s fade (round 20)");
+            float mid = GlowBurst.RuneGhostAlpha(SacredGeometryFx.RuneHoldSeconds + 2.5f);
+            Assert.That(mid, Is.InRange(GlowEnvelope.GhostAlpha + 0.05f, SacredGeometryFx.RuneLingerAlpha - 0.05f), "still easing down");
+            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowBurst.RuneGhostAlpha(SacredGeometryFx.RuneGhostSettle), 1e-5f);
+            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowBurst.RuneGhostAlpha(600f), 1e-5f, "and stays (ruling R2)");
+            Assert.LessOrEqual(SacredGeometryFx.RuneGhostSettle, GlowEnvelope.MaxSettleSeconds);
         }
     }
 }

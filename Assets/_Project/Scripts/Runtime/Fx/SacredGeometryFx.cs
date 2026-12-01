@@ -39,10 +39,18 @@ namespace SoothingStack.Fx
                  "they play instead of the procedural patterns.")]
         [SerializeField] GameObject[] runeEffects = new GameObject[6];
 
-        /// <summary>Seconds after a rune lights up before its faint ghost begins to show (the rune has faded by then),
-        /// and how long the ghost takes to settle. Settled within GlowEnvelope.MaxSettleSeconds.</summary>
-        public const float RuneGhostDelay = 2.5f;
-        public const float RuneGhostFade = 2f;
+        /// <summary>
+        /// The rune's lingering after-image. It rises unseen under the bright rune (from RuneGhostDelay, over
+        /// RuneGhostRise) to RuneLingerAlpha, so when v1's particles vanish (by RuneHoldSeconds) the rune circle is
+        /// still there, then eases down over RuneGhostFade to the resting ghost (playtest round 20: the fade-out
+        /// was too fast, so it is 3 s longer than before). Settled within GlowEnvelope.MaxSettleSeconds.
+        /// </summary>
+        public const float RuneGhostDelay = 0.75f;
+        public const float RuneGhostRise = 0.75f;
+        public const float RuneLingerAlpha = 0.6f;
+        public const float RuneHoldSeconds = 2.5f;
+        public const float RuneGhostFade = 5f;
+        public const float RuneGhostSettle = RuneHoldSeconds + RuneGhostFade;
 
         readonly Dictionary<int, Material> runeGhostMaterials = new Dictionary<int, Material>();
         int milestoneCount;
@@ -199,7 +207,7 @@ namespace SoothingStack.Fx
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             var burst = go.AddComponent<GlowBurst>();
-            burst.BeginGhost(tint, RuneEffect.RuneSize * RuneScale / (2f * SacredGeometry.Extent), RuneGhostDelay, RuneGhostFade);
+            burst.BeginGhost(tint, RuneEffect.RuneSize * RuneScale / (2f * SacredGeometry.Extent));
             KeepGhost(burst);
         }
 
@@ -264,21 +272,24 @@ namespace SoothingStack.Fx
         Quaternion startRotation;
 
         bool ghostOnly;
-        float ghostDelay, ghostFade;
+        float elapsed, settle;
 
-        /// <summary>A ghost that only fades in (no bloom, no growth or spin): after <paramref name="delay"/> it eases up
-        /// to the ghost's faint level over <paramref name="fade"/> seconds and stays.</summary>
-        public void BeginGhost(Color tint, float radius, float delay, float fade)
+        /// <summary>A rune's after-image (no bloom, no growth or spin): follows <see cref="RuneGhostAlpha"/> and stays.</summary>
+        public void BeginGhost(Color tint, float radius)
         {
             ghostOnly = true;
-            ghostDelay = Mathf.Max(0f, delay);
-            ghostFade = Mathf.Max(0.05f, fade);
-            Begin(tint, GlowEnvelope.NoBloomLevel, radius, radius, ghostDelay + ghostFade, 0f);
+            Begin(tint, GlowEnvelope.NoBloomLevel, radius, radius, SacredGeometryFx.RuneGhostSettle, 0f);
         }
 
-        /// <summary>Opacity of a fade-in ghost at <paramref name="elapsed"/> seconds.</summary>
-        public static float GhostFadeIn(float elapsed, float delay, float fade)
-            => GlowEnvelope.GhostAlpha * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - delay) / Mathf.Max(0.05f, fade)));
+        /// <summary>Opacity of a rune's after-image at <paramref name="time"/> seconds: rises under the rune, lingers
+        /// as the rune vanishes, then eases down to the resting ghost.</summary>
+        public static float RuneGhostAlpha(float time)
+        {
+            float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((time - SacredGeometryFx.RuneGhostDelay) / SacredGeometryFx.RuneGhostRise));
+            if (time <= SacredGeometryFx.RuneHoldSeconds) return SacredGeometryFx.RuneLingerAlpha * rise;
+            float down = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((time - SacredGeometryFx.RuneHoldSeconds) / SacredGeometryFx.RuneGhostFade));
+            return Mathf.Lerp(SacredGeometryFx.RuneLingerAlpha, GlowEnvelope.GhostAlpha, down);
+        }
 
         public float CurrentAlpha { get; private set; }
 
@@ -291,6 +302,8 @@ namespace SoothingStack.Fx
             from = fromRadius;
             to = toRadius;
             seconds = Mathf.Max(0.1f, duration);
+            settle = ghostOnly ? seconds : GlowEnvelope.SettleTime(seconds);
+            elapsed = 0f;
             spin = spinDegrees;
             startRotation = transform.localRotation;
             Apply();
@@ -321,11 +334,11 @@ namespace SoothingStack.Fx
                 return;
             }
 
-            t += Time.deltaTime / seconds;
-            if (t >= 1f)
+            elapsed += Time.deltaTime;
+            if (elapsed >= settle)
             {
                 // Settled: a still, faint ghost. Nothing changes from here, so stop updating.
-                t = 1f;
+                elapsed = settle;
                 Apply();
                 enabled = false;
                 return;
@@ -335,13 +348,13 @@ namespace SoothingStack.Fx
 
         void Apply()
         {
-            float elapsed = t * seconds;
+            t = Mathf.Clamp01(elapsed / seconds);
             if (ghostOnly)
             {
                 transform.localScale = Vector3.one * to;
                 transform.localRotation = startRotation;
                 var g = colour * GlowEnvelope.NoBloomLevel;
-                g.a = CurrentAlpha = GhostFadeIn(elapsed, ghostDelay, ghostFade);
+                g.a = CurrentAlpha = RuneGhostAlpha(elapsed);
                 block.SetColor(ColorId, g);
                 mr.SetPropertyBlock(block);
                 return;
@@ -359,8 +372,8 @@ namespace SoothingStack.Fx
     }
 
     /// <summary>Timing curves for a glow burst. Two separate curves: the HDR boost (bloom) flashes and is gone
-    /// within about 1.5 s, and the opacity eases the lines down to a 5% ghost by the end of the burst (5 s at most),
-    /// which then stays. Pure maths so it can be tested.</summary>
+    /// within about 1.5 s, and the opacity eases the lines down to a 15% ghost over the burst plus FadeExtension
+    /// (8 s at most), which then stays. Pure maths so it can be tested.</summary>
     public static class GlowEnvelope
     {
         public const float BloomInSeconds = 0.25f;
@@ -371,10 +384,15 @@ namespace SoothingStack.Fx
         /// <summary>Colour multiplier once the bloom has gone: low enough that URP bloom (threshold 1, soft knee
         /// from 0.5) picks up nothing from the lines.</summary>
         public const float NoBloomLevel = 0.5f;
+        /// <summary>Extra seconds on every fade-out (playtest round 20: the fade was too fast).</summary>
+        public const float FadeExtension = 3f;
         /// <summary>Longest a burst takes to settle into its ghost.</summary>
-        public const float MaxSettleSeconds = 5f;
-        /// <summary>Opacity of the ghost the burst leaves behind.</summary>
-        public const float GhostAlpha = 0.05f;
+        public const float MaxSettleSeconds = 8f;
+        /// <summary>Opacity of the ghost the burst leaves behind (5% until round 20, then 10 points more).</summary>
+        public const float GhostAlpha = 0.15f;
+
+        /// <summary>When a burst of <paramref name="burst"/> seconds has settled into its ghost.</summary>
+        public static float SettleTime(float burst) => Mathf.Clamp(burst + FadeExtension, BloomEndSeconds + 0.5f, MaxSettleSeconds);
 
         /// <summary>HDR colour multiplier: <paramref name="peak"/> while it blooms, falling to NoBloomLevel by BloomEndSeconds.</summary>
         public static float Boost(float elapsed, float peak)
@@ -386,12 +404,12 @@ namespace SoothingStack.Fx
         }
 
         /// <summary>Opacity: fades in with the bloom, holds until the bloom has gone, then eases down to GhostAlpha
-        /// by the end of the burst (capped at MaxSettleSeconds).</summary>
+        /// by <see cref="SettleTime"/>.</summary>
         public static float Alpha(float elapsed, float burst)
         {
             if (burst <= 0f || elapsed <= 0f) return 0f;
             if (elapsed < BloomInSeconds) return elapsed / BloomInSeconds;
-            float end = Mathf.Clamp(burst, BloomEndSeconds + 0.5f, MaxSettleSeconds);
+            float end = SettleTime(burst);
             if (elapsed <= BloomEndSeconds) return 1f;
             if (elapsed < end)
                 return Mathf.Lerp(1f, GhostAlpha, Mathf.SmoothStep(0f, 1f, (elapsed - BloomEndSeconds) / (end - BloomEndSeconds)));

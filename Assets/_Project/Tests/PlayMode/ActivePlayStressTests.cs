@@ -295,7 +295,7 @@ namespace SoothingStack.Tests
             Assert.IsTrue(emitting);
 
             float wait = Time.time;
-            while (Time.time - wait < SoothingStack.Fx.RuneEffect.Lifetime + 0.5f) yield return null;
+            while (Time.time - wait < Mathf.Max(SoothingStack.Fx.RuneEffect.Lifetime, SoothingStack.Fx.SacredGeometryFx.RuneGhostSettle) + 0.5f) yield return null;
             Assert.IsTrue(rune == null, "the rune light removes itself");
             SoothingStack.Fx.GlowBurst ghost = null;
             foreach (var g in Object.FindObjectsByType<SoothingStack.Fx.GlowBurst>(FindObjectsSortMode.None))

@@ -45,9 +45,9 @@ namespace SoothingStack.Tests
             float burst = SacredGeometryFx.PerfectSeconds;
             Assert.AreEqual(0f, GlowEnvelope.Alpha(0f, burst));
             Assert.AreEqual(1f, GlowEnvelope.Alpha(1f, burst));
-            Assert.That(GlowEnvelope.Alpha(burst * 0.75f, burst), Is.InRange(0.06f, 0.95f));
-            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst, burst), 1e-4f);
-            Assert.AreEqual(0.05f, GlowEnvelope.GhostAlpha, 1e-4f, "the ghost is about 5% opacity");
+            Assert.That(GlowEnvelope.Alpha(burst, burst), Is.InRange(0.16f, 0.95f), "still fading at the old settle time");
+            Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst + 3f, burst), 1e-4f, "fade-out 3 s longer (round 20)");
+            Assert.AreEqual(0.15f, GlowEnvelope.GhostAlpha, 1e-4f, "the ghost rests at 15% opacity (round 20)");
             // Ruling R2: the ghost does not fade away.
             Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(burst + 600f, burst), 1e-4f);
         }
@@ -76,12 +76,12 @@ namespace SoothingStack.Tests
         }
 
         [Test]
-        public void Glow_GrowsWithTheEvent_ButSettlesWithinFiveSeconds()
+        public void Glow_GrowsWithTheEvent_ButSettlesWithinEightSeconds()
         {
-            Assert.LessOrEqual(SacredGeometryFx.SuperSeconds, GlowEnvelope.MaxSettleSeconds);
-            Assert.AreEqual(5f, GlowEnvelope.MaxSettleSeconds);
+            Assert.LessOrEqual(SacredGeometryFx.SuperSeconds + GlowEnvelope.FadeExtension, GlowEnvelope.MaxSettleSeconds);
+            Assert.AreEqual(8f, GlowEnvelope.MaxSettleSeconds);
             foreach (float s in new[] { SacredGeometryFx.PerfectSeconds, SacredGeometryFx.SuperSeconds, 14f })
-                Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(5f, s), 1e-4f, $"burst {s}s is a ghost by 5 s");
+                Assert.AreEqual(GlowEnvelope.GhostAlpha, GlowEnvelope.Alpha(8f, s), 1e-4f, $"burst {s}s is a ghost by 8 s");
             Assert.GreaterOrEqual(SacredGeometryFx.PerfectSeconds, 3f);
             Assert.Greater(SacredGeometryFx.ComboSeconds, SacredGeometryFx.PerfectSeconds);
             Assert.Greater(SacredGeometryFx.MilestoneSeconds, SacredGeometryFx.ComboSeconds);
