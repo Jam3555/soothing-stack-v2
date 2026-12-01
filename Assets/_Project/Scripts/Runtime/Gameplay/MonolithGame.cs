@@ -77,6 +77,10 @@ namespace SoothingStack.Gameplay
             public float topY;
             public int count;
             public bool unlocked;
+            /// <summary>The tower reached <see cref="TowerHeight"/>: it takes no more blocks.</summary>
+            public bool complete;
+            /// <summary>Unlocked and still building: the only faces that take play.</summary>
+            public bool Open => unlocked && !complete;
             /// <summary>The brick on top of this face's stack (it breathes when this face is the beacon), and its resting glow.</summary>
             public Renderer top;
             public float topGlow;
@@ -111,9 +115,18 @@ namespace SoothingStack.Gameplay
         int forcedNextColour = -1;
         bool awaitingGlide;
         int landedSinceAllOpen;
+        int levelBaseScore;
+        bool levelComplete;
 
         public RunMode Mode => mode;
-        public int Score => structure != null ? structure.Count : 0;
+        /// <summary>Blocks placed this game, carried on across levels.</summary>
+        public int Score => levelBaseScore + LevelBlocks;
+        /// <summary>Blocks placed on this level's monolith (faces unlock from this).</summary>
+        public int LevelBlocks => structure != null ? structure.Count : 0;
+        /// <summary>Towers finished on this level.</summary>
+        public int TowersComplete { get; private set; }
+        /// <summary>True between finishing all six towers and the next level beginning.</summary>
+        public bool LevelComplete => levelComplete;
         public int Best { get; private set; }
         public int PerfectStreak { get; private set; }
         public int MatchBonus { get; private set; }
@@ -160,9 +173,24 @@ namespace SoothingStack.Gameplay
 
         /// <summary>Milestones keep their own, slower rhythm.</summary>
         public const int DefaultMilestoneEvery = 15;
+
+        /// <summary>A tower is complete at this many blocks: it has climbed its whole gradient (playtest round 23).</summary>
+        public const int TowerHeight = BlockPalette.GradientLayers;
+        /// <summary>How long the level-complete celebration plays before the next level begins.</summary>
+        public const float LevelCelebrationSeconds = 5f;
+
+        public static bool IsTowerComplete(int blocks) => blocks >= TowerHeight;
+
+        /// <summary>True when every one of the six towers is complete.</summary>
+        public static bool IsLevelComplete(int[] counts)
+        {
+            if (counts == null || counts.Length == 0) return false;
+            foreach (int c in counts) if (!IsTowerComplete(c)) return false;
+            return true;
+        }
         public bool AllFacesUnlocked => UnlockedFaces >= CubeFaces.Count;
         /// <summary>Solid stacks placed toward the next face unlock.</summary>
-        public int ProgressToNextFace => faceUnlockEvery > 0 ? Score % faceUnlockEvery : 0;
+        public int ProgressToNextFace => faceUnlockEvery > 0 ? LevelBlocks % faceUnlockEvery : 0;
         public bool HasIncoming => current != null;
         /// <summary>True while the next block is held back until a camera glide has settled on its resting view.</summary>
         public bool WaitingForCamera => awaitingGlide;
@@ -239,8 +267,15 @@ namespace SoothingStack.Gameplay
 
         // ---------------- Run lifecycle ----------------
 
-        public void NewRun()
+        public void NewRun() => BeginLevel(keepScore: false);
+
+        /// <summary>Builds a fresh monolith for the next level. <paramref name="keepScore"/>: the score carries on
+        /// (a level was completed); otherwise this is a new game from zero.</summary>
+        void BeginLevel(bool keepScore)
         {
+            levelBaseScore = keepScore ? Score : 0;
+            levelComplete = false;
+            TowersComplete = 0;
             StopAllCoroutines();
             if (cube != null) Destroy(cube.gameObject);
             if (debrisRoot != null) Destroy(debrisRoot.gameObject);
@@ -304,8 +339,11 @@ namespace SoothingStack.Gameplay
             welded.Clear();
 
             structure = new MonolithStructure { layerHeight = layerHeight, faceCount = 1 };
-            PerfectStreak = 0;
-            MatchBonus = 0;
+            if (!keepScore)
+            {
+                PerfectStreak = 0;
+                MatchBonus = 0;
+            }
             IsGameOver = false;
             EndedByPlayer = false;
             MissStreak = 0;
@@ -355,7 +393,7 @@ namespace SoothingStack.Gameplay
                 // Play moves to the face turned toward the player once the cube has settled (orbiting never unsettles it).
                 if (cube.IsSettled && presentedFace != sliderFace) AttachSlider(presentedFace);
                 // The block keeps sliding while the cube turns or the view orbits.
-                bool show = sliderFace >= 0 && faces[sliderFace].unlocked;
+                bool show = sliderFace >= 0 && faces[sliderFace].Open;
                 current.GetComponent<Renderer>().enabled = show;
                 current.enabled = show;
             }
@@ -382,7 +420,7 @@ namespace SoothingStack.Gameplay
         }
 
         bool CanDrop => current != null && current.enabled && !dropping && !IsGameOver && cube != null
-                        && sliderFace >= 0 && faces[sliderFace].unlocked;
+                        && sliderFace >= 0 && faces[sliderFace].Open && !levelComplete;
 
         void UpdatePresentedFace()
         {
@@ -393,7 +431,7 @@ namespace SoothingStack.Gameplay
                 return;
             }
             Vector3 toCam = (cam.transform.position - cube.transform.position).normalized;
-            presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace, i => faces[i].unlocked);
+            presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace, i => faces[i].Open);
         }
 
         /// <summary>
@@ -418,7 +456,7 @@ namespace SoothingStack.Gameplay
         void UpdateBeaconCue(int target)
         {
             var cam = rig != null ? rig.Cam : Camera.main;
-            if (target < 0 || cam == null || cube == null || AwaitingMissChoice || !faces[target].unlocked)
+            if (target < 0 || cam == null || cube == null || AwaitingMissChoice || !faces[target].Open)
             {
                 BeaconNeedsCue = false;
                 return;
@@ -564,7 +602,6 @@ namespace SoothingStack.Gameplay
             foreach (var cue in plan.Material) audioOut.PlayMaterial(cue, pitch);
             plan.Material.Clear();
 
-            if (perfect) Brighten(block);
 
             current = null;
             int scoreAtPlace = Score;
@@ -583,7 +620,12 @@ namespace SoothingStack.Gameplay
                 if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
                 bool wasAllOpen = AllFacesUnlocked;
                 ApplyUnlocks();
-                if (wasAllOpen && ShouldGlideToLowest(++landedSinceAllOpen, GlideToLowestEvery)) GlideToLowestStack();
+                if (!fs.complete && IsTowerComplete(fs.count))
+                {
+                    CompleteTower(fs, topLocal, tint);
+                    if (levelComplete) return;
+                }
+                else if (wasAllOpen && ShouldGlideToLowest(++landedSinceAllOpen, GlideToLowestEvery)) GlideToLowestStack();
                 SpawnNext();
             }));
         }
@@ -690,7 +732,7 @@ namespace SoothingStack.Gameplay
 
         void ApplyUnlocks()
         {
-            int target = CubeFaces.UnlockedFaces(Score, faceUnlockEvery, debugUnlocks);
+            int target = CubeFaces.UnlockedFaces(LevelBlocks, faceUnlockEvery, debugUnlocks);
             while (UnlockedFaces < target) UnlockFace(UnlockedFaces, announce: true);
         }
 
@@ -716,25 +758,68 @@ namespace SoothingStack.Gameplay
         void GlideToLowestStack()
         {
             var counts = new int[faces.Length];
-            for (int i = 0; i < faces.Length; i++) counts[i] = faces[i].count;
+            // Only towers still building are candidates.
+            for (int i = 0; i < faces.Length; i++) counts[i] = faces[i].Open ? faces[i].count : int.MaxValue;
             int face = LowestStack(counts, n => Random.Range(0, n));
+            if (!faces[face].Open) return;
             forcedNextColour = face;
             LastEvent = $"On to the {CubeFaces.Names[face]} face";
             rig?.FlyToFace(faces[face].root.rotation);
+        }
+
+        /// <summary>A tower has climbed its whole gradient: it is crowned and takes no more blocks. Play glides on
+        /// to the shortest tower still building; when all six are done, the level is complete.</summary>
+        void CompleteTower(FaceStack fs, Vector3 topLocal, Color tint)
+        {
+            fs.complete = true;
+            TowersComplete++;
+            StartCoroutine(TowerCrown(fs.root, topLocal, tint));
+            var counts = new int[faces.Length];
+            for (int i = 0; i < faces.Length; i++) counts[i] = faces[i].count;
+            if (IsLevelComplete(counts))
+            {
+                levelComplete = true;
+                LastEvent = $"Level {Level + 1} complete";
+                StartCoroutine(CelebrateLevel(fs.root, topLocal, tint));
+                return;
+            }
+            LastEvent = $"Tower complete ({TowersComplete} of {CubeFaces.Count})";
+            landedSinceAllOpen = 0;
+            GlideToLowestStack();
+        }
+
+        IEnumerator TowerCrown(Transform faceRoot, Vector3 topLocal, Color tint)
+        {
+            yield return new WaitForSeconds(0.5f);
+            CuePlan plan = CuePlanner.ForMilestone(1, 0);
+            audioOut.Play(plan, 1f, PerfectStreak);
+            fx.Play(plan.Success, faceRoot, topLocal, tint);
+        }
+
+        /// <summary>All six towers complete: the super rune, a slow orbit, then the next level.</summary>
+        IEnumerator CelebrateLevel(Transform faceRoot, Vector3 topLocal, Color tint)
+        {
+            yield return new WaitForSeconds(0.6f);
+            CuePlan plan = CuePlanner.ForMilestone(1, 1);
+            audioOut.Play(plan, 1f, PerfectStreak);
+            fx.Play(plan.Success, faceRoot, topLocal, tint);
+            rig?.PlayMilestoneOrbit();
+            yield return new WaitForSeconds(LevelCelebrationSeconds);
+            BeginLevel(keepScore: true);
         }
 
         // ---------------- Spawning ----------------
 
         void SpawnNext()
         {
-            if (IsGameOver || AwaitingMissChoice || current != null) return;
+            if (IsGameOver || AwaitingMissChoice || current != null || levelComplete) return;
             // Never spawn into a moving view: wait for the glide to a new face to settle on its resting view.
             if (rig != null && rig.IsFlying)
             {
                 if (!awaitingGlide) StartCoroutine(SpawnAfterGlide());
                 return;
             }
-            int colour = forcedNextColour >= 0 ? forcedNextColour : Random.Range(0, UnlockedFaces);
+            int colour = forcedNextColour >= 0 && faces[forcedNextColour].Open ? forcedNextColour : RandomOpenFace();
             forcedNextColour = -1;
 
             var go = MakeBlock("Block", cube.transform, Vector3.one, Vector3.zero, Color.white);
@@ -745,6 +830,17 @@ namespace SoothingStack.Gameplay
             SetIncomingColour(colour);
             UpdatePresentedFace();
             if (presentedFace >= 0) AttachSlider(presentedFace);
+        }
+
+        int RandomOpenFace()
+        {
+            int open = 0;
+            for (int i = 0; i < UnlockedFaces; i++) if (faces[i].Open) open++;
+            if (open == 0) return 0;
+            int pick = Random.Range(0, open);
+            for (int i = 0; i < UnlockedFaces; i++)
+                if (faces[i].Open && pick-- == 0) return i;
+            return 0;
         }
 
         /// <summary>Which face this block belongs on (its face glows brightest). The block itself always shows the
@@ -927,7 +1023,8 @@ namespace SoothingStack.Gameplay
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
         }
 
-        /// <summary>Pastel brick colour for a face at a layer (richest at the bottom, paler and brighter up the stack).</summary>
+        /// <summary>Brick colour at a layer: the level's gradient, deep at the base to light at the top of the tower.
+        /// Every block takes exactly this colour (perfects are no longer whitened, round 23).</summary>
         public static Color FaceColour(int face, int layer) => BlockPalette.Block(face, layer);
 
         static Color LockedColour(int face) => BlockPalette.Locked(face);
@@ -942,13 +1039,6 @@ namespace SoothingStack.Gameplay
 
         /// <summary>The core's gel colour: the environment's core tone, lifted toward white so it glows rather than looms.</summary>
         public static Color CoreGlowColour(Color tone) => Color.Lerp(tone, Color.white, 0.5f);
-
-        static void Brighten(Transform block)
-        {
-            var mat = block.GetComponent<Renderer>().sharedMaterial;
-            if (mat.HasProperty("_BaseColor"))
-                mat.SetColor("_BaseColor", Color.Lerp(mat.GetColor("_BaseColor"), Color.white, 0.15f));
-        }
 
         /// <summary>The sky drifts from its fresh palette toward its grown one as the tallest stack rises.</summary>
         void UpdateBackground() => environment?.SetGrowth(Radius() / 40f);

@@ -277,3 +277,15 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - Once all six faces are open, every 6 landed blocks the camera glides to the shortest stack's resting view (a
   random one when several tie) and the next block goes there, waiting for the glide to settle as for a new face.
   `MonolithGame.GlideToLowestEvery` sets the rhythm; misses do not count.
+
+## Round 23: towers and levels
+- Perfect landings no longer whiten their block (it broke the gradient steps); every brick is exactly its gradient colour.
+- A tower is complete at 12 blocks (`MonolithGame.TowerHeight`); the gradient now spans those 12, so the first block
+  is the deep end, the twelfth the light end, each a bold step. A finished tower plays a milestone rune, takes no more
+  blocks, and play glides on to the shortest tower still building.
+- All six towers complete = level complete: the super rune, a slow orbit, then (after 5 s) a fresh monolith with the
+  next level's gradient and sky. The score carries on; faces unlock again from the new monolith's blocks. HUD shows
+  level and towers done. A new game after a game over still moves to the next gradient (round 21 rotation).
+- Rune ghost size left as is (James kept it).
+- Next (James, round 23): each level a new environment and core shape, e.g. hexagonal faces on core and blocks, with
+  the final level a sphere carrying convex slabs. Not built yet: only the cube is playable.

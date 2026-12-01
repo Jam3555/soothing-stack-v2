@@ -60,7 +60,7 @@ namespace SoothingStack.Gameplay
             float y = pad * 2f + bh;
             GUI.Label(new Rect(0, y, w, 50 * s), game.Score.ToString(), score);
             y += 48 * s;
-            string summary = $"streak {game.PerfectStreak} · best {game.Best} · faces {game.UnlockedFaces}/{CubeFaces.Count}";
+            string summary = $"level {game.Level + 1} · towers {game.TowersComplete}/{CubeFaces.Count} · streak {game.PerfectStreak} · best {game.Best} · faces {game.UnlockedFaces}/{CubeFaces.Count}";
             if (game.MatchBonus > 0) summary += $" · match {game.MatchBonus}";
             GUI.Label(new Rect(0, y, w, 24 * s), summary, line);
             y += 24 * s;

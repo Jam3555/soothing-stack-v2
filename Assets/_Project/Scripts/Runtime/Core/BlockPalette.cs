@@ -81,8 +81,9 @@ namespace SoothingStack.Core
         /// </summary>
         public const bool DeepEndAtBase = true;
 
-        /// <summary>Layers over which a stack climbs the whole gradient (it holds the end colour above that).</summary>
-        public const int GradientLayers = 24;
+        /// <summary>Layers over which a stack climbs the whole gradient: a full tower (playtest round 23), so its
+        /// top block is the gradient's light end and every block is a clear step from the one below.</summary>
+        public const int GradientLayers = 12;
 
         /// <summary>Inner glow of a brick at the base and at the top of the gradient (v1: emission 0.01 to 3).</summary>
         public const float BottomGlow = 0f;
