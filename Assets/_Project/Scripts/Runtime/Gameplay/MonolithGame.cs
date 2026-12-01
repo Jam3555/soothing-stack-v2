@@ -327,7 +327,7 @@ namespace SoothingStack.Gameplay
                 return;
             }
             Vector3 toCam = (cam.transform.position - cube.transform.position).normalized;
-            presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace);
+            presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace, i => faces[i].unlocked);
         }
 
         /// <summary>The face this block belongs on glows brightest; other open faces glow softly.</summary>
@@ -341,20 +341,15 @@ namespace SoothingStack.Gameplay
 
         // ---------------- Input ----------------
 
-        void OnDragBegan()
-        {
-            // Turning is allowed at any time, even while a block is falling: it falls toward its own face.
-            if (!IsGameOver) cube?.BeginDrag();
-        }
+        // Every drag orbits the camera, and the view stays where it is left (playtest round 12). The cube itself
+        // stays still: play follows the open face turned toward you, and blocks always fall toward that face.
+        void OnDragBegan() { }
 
-        void OnDragged(Vector2 delta) => cube?.Drag(delta);
+        void OnDragged(Vector2 delta) => rig?.Orbit(delta);
 
-        void OnDragEnded() => cube?.EndDrag();
+        void OnDragEnded() { }
 
-        void OnTurned(Vector2Int steps)
-        {
-            if (!IsGameOver) cube?.Turn(steps);
-        }
+        void OnTurned(Vector2Int steps) => rig?.OrbitSteps(steps);
 
         void OnZoomed(float notches) => rig?.Zoom(notches);
 

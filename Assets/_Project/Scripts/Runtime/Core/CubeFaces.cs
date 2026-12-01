@@ -98,11 +98,20 @@ namespace SoothingStack.Core
         /// face takes over. <paramref name="current"/> keeps play until another face is clearly better.
         /// </summary>
         public static int PresentedFace(Quaternion coreRotation, Vector3 toCamera, Vector3 cameraUp, int current = -1)
+            => PresentedFace(coreRotation, toCamera, cameraUp, current, null);
+
+        /// <summary>
+        /// As above, choosing only among faces where <paramref name="open"/> is true (null = all). A locked face
+        /// never takes play: orbit past it and you keep stacking on the best open face, with gravity toward it.
+        /// </summary>
+        public static int PresentedFace(Quaternion coreRotation, Vector3 toCamera, Vector3 cameraUp, int current, System.Func<int, bool> open)
         {
-            int best = 0;
+            int best = -1;
             float bestScore = float.MinValue, currentScore = float.MinValue;
+            if (current >= 0 && current < Count && open != null && !open(current)) current = -1;
             for (int i = 0; i < Count; i++)
             {
+                if (open != null && !open(i)) continue;
                 Vector3 n = coreRotation * normals[i];
                 float score = Vector3.Dot(n, toCamera) + TopLean * Vector3.Dot(n, cameraUp);
                 if (score > bestScore)
@@ -112,6 +121,7 @@ namespace SoothingStack.Core
                 }
                 if (i == current) currentScore = score;
             }
+            if (best < 0) return current >= 0 ? current : 0;
             return current >= 0 && current < Count && currentScore >= bestScore - Stickiness ? current : best;
         }
 

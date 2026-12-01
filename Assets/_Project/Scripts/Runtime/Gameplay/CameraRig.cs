@@ -4,9 +4,8 @@ namespace SoothingStack.Gameplay
 {
     /// <summary>
     /// Three-quarter view of the central cube. It eases toward the active stack and pulls back as stacks grow,
-    /// with a slow orbit on milestones (ruling E3). The player can also zoom freely (mouse wheel / pinch) and orbit
-    /// freely (right-drag / two-finger drag) to admire the monolith. Nothing pulls the view back while inspecting;
-    /// it eases home when the player taps to drop, or presses C.
+    /// with a slow orbit on milestones (ruling E3). The player zooms (mouse wheel / pinch) and orbits (any drag) freely;
+    /// the view stays wherever it is left. Only C / Home eases it back to the starting view.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class CameraRig : MonoBehaviour
@@ -33,8 +32,11 @@ namespace SoothingStack.Gameplay
         public const float MinUserZoom = 0.45f;
         public const float MaxUserZoom = 3.5f;
         /// <summary>Pitch limits (degrees above the horizon); slightly below lets the player look up at the base.</summary>
-        public const float MinPitch = -60f;
+        public const float MinPitch = -85f;
         public const float MaxPitch = 85f;
+        /// <summary>Keyboard orbit steps.</summary>
+        public const float YawStep = 90f;
+        public const float PitchStep = 45f;
 
         Vector3 targetFocus, currentFocus;
         float targetScale = 1f, currentScale = 1f;
@@ -96,6 +98,14 @@ namespace SoothingStack.Gameplay
             float k = orbitDegreesPerScreen / Mathf.Max(1f, Screen.width);
             userYawTarget += pixelDelta.x * k;
             userPitchTarget = Mathf.Clamp(userPitchTarget - pixelDelta.y * k, MinPitch - BasePitch, MaxPitch - BasePitch);
+        }
+
+        /// <summary>Keyboard orbit: quarter turns round the cube (x), and tilting over or under it (y).</summary>
+        public void OrbitSteps(Vector2Int steps)
+        {
+            returning = false;
+            userYawTarget -= steps.x * YawStep;
+            userPitchTarget = Mathf.Clamp(userPitchTarget - steps.y * PitchStep, MinPitch - BasePitch, MaxPitch - BasePitch);
         }
 
         /// <summary>Eases the orbit back to the play view. Zoom stays where the player left it.</summary>

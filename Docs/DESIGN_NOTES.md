@@ -176,3 +176,12 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
 - The face plates no longer sit outside the core (they read as a frame); the face's own surface glows, and a
   full slab is 94% of the face so a glowing rim shows round each stack.
 - Core edge 3 -> 3.45 (15% larger).
+
+## Round 12: drag orbits, the view stays, gravity follows the open face (playtest)
+
+- Any drag (left, right, middle, two-finger) orbits the camera, and the view stays where it is left. Arrow keys / WASD
+  orbit in quarter steps (pitch in 45 degree steps). Only C / Home eases back to the start view. The cube no longer turns.
+- Play goes to the best *open* face turned toward the camera; a locked face never takes play, so orbiting anywhere
+  keeps stacking on an open face, with blocks falling toward it.
+- Pitch can go down to -85 degrees, so the bottom face is reachable from underneath.
+- With the cube still, chopped pieces fall straight past it and fade, so welding onto neighbouring stacks is rare.

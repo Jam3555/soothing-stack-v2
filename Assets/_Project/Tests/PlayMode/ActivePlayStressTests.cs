@@ -156,7 +156,8 @@ namespace SoothingStack.Tests
             Debug.Log("[Stress] " + report + " || [Stress events] " + events);
 
             Assert.Greater(game.Best, 10, "blocks should keep landing: " + report);
-            Assert.Greater(welded, 0, "debris should settle and weld onto the cube: " + report);
+            // The cube no longer turns (round 12), so chopped pieces fall straight past it and fade; welding onto a
+            // neighbouring stack is now rare, so it is reported but not required.
             Assert.Less(longestStuck, 3f, "a drop must never leave the game stuck: " + report);
             Assert.LessOrEqual(maxLoose, 120, "loose debris must stay bounded: " + report);
             Assert.Less(memEnd - memStart, 300L * 1048576, "memory must not run away: " + report);
@@ -165,22 +166,21 @@ namespace SoothingStack.Tests
         }
 
         [UnityTest]
-        public IEnumerator OrbitingToTheSide_StacksOnTheSideFace_WhileTheCubeTurns()
+        public IEnumerator DraggingToTheSide_StacksOnTheSideFace_AndTheViewStaysThere()
         {
             Time.timeScale = 2f;
             var rig = Object.FindAnyObjectByType<CameraRig>();
-            // Orbit down to a few degrees above the horizon: the side face toward the camera comes into play.
+            for (int u = 0; u < 5; u++) Call("DebugUnlockNextFace");
+            // An ordinary drag orbits down to a few degrees above the horizon: the side face toward the camera comes into play.
             float k = 240f / Mathf.Max(1f, Screen.width);
-            Call("OnOrbited", new Vector2(0f, (rig.BasePitch - 5f) / k));
+            Call("OnDragBegan");
+            Call("OnDragged", new Vector2(0f, (rig.BasePitch - 5f) / k));
+            Call("OnDragEnded");
             float start = Time.time;
             while (game.StackFace == 0 && Time.time - start < 5f) yield return null;
             int side = game.StackFace;
             Assert.AreNotEqual(0, side, "a side face should be in play");
-            Call("DebugUnlockNextFace");
-            Call("DebugUnlockNextFace");
-            Call("DebugUnlockNextFace");
-            Call("DebugUnlockNextFace");
-            Call("DebugUnlockNextFace");
+            Vector3 viewBefore = rig.transform.position;
 
             int sf = -1;
             start = Time.time;
@@ -192,11 +192,11 @@ namespace SoothingStack.Tests
                 if (cur != null && cur.enabled && !Dropping && sf == side && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) < 0.1f)
                 {
                     Call("OnTap");
-                    // Turning during the fall is allowed now; the block still lands on its own face.
-                    Call("OnTurned", new Vector2Int(1, 0));
                 }
                 yield return null;
             }
+            Assert.IsTrue(rig.IsInspecting, "the view stays where the drag left it");
+            Assert.Less(Vector3.Angle(viewBefore - Vector3.zero, rig.transform.position - Vector3.zero), 20f, "no snap back");
             Assert.AreEqual(scoreBefore + 1, game.Score, "the block should land on the side face");
             Assert.AreEqual(side, sf);
             var faces = (System.Array)typeof(MonolithGame).GetField("faces", Any).GetValue(game);
