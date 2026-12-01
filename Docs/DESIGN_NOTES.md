@@ -272,3 +272,8 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   key light and core tint follow the sky; fog, haze and sun position still come from the shape's environment.
 - New games rotate through the levels: game 1 is level 1, each restart moves on, wrapping after 6. A fresh launch
   starts at level 1.
+
+## Round 22: keep moving round the monolith
+- Once all six faces are open, every 6 landed blocks the camera glides to the shortest stack's resting view (a
+  random one when several tie) and the next block goes there, waiting for the glide to settle as for a new face.
+  `MonolithGame.GlideToLowestEvery` sets the rhythm; misses do not count.

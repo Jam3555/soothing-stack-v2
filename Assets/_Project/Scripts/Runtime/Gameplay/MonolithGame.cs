@@ -110,6 +110,7 @@ namespace SoothingStack.Gameplay
         int debugUnlocks;
         int forcedNextColour = -1;
         bool awaitingGlide;
+        int landedSinceAllOpen;
 
         public RunMode Mode => mode;
         public int Score => structure != null ? structure.Count : 0;
@@ -133,6 +134,30 @@ namespace SoothingStack.Gameplay
         public const float SpeedBoost = 1.2f;
         /// <summary>A new face opens every 3 placed blocks, so all six are in play early (playtest round 16).</summary>
         public const int DefaultFaceUnlockEvery = 3;
+        /// <summary>Once every face is open, after this many landed blocks the camera glides to the lowest stack
+        /// and the next block goes there (playtest round 22), so play keeps moving round the monolith.</summary>
+        public const int GlideToLowestEvery = 6;
+
+        /// <summary>True when the <paramref name="landed"/>th landing since all faces opened should send the camera
+        /// to the lowest stack.</summary>
+        public static bool ShouldGlideToLowest(int landed, int every) => every > 0 && landed > 0 && landed % every == 0;
+
+        /// <summary>The face with the shortest stack. Ties are broken by <paramref name="pick"/> (given how many tie,
+        /// returns which one), so equal stacks are chosen at random.</summary>
+        public static int LowestStack(int[] counts, System.Func<int, int> pick)
+        {
+            int min = int.MaxValue, ties = 0;
+            foreach (int c in counts)
+            {
+                if (c < min) { min = c; ties = 1; }
+                else if (c == min) ties++;
+            }
+            int chosen = ties > 1 ? Mathf.Clamp(pick(ties), 0, ties - 1) : 0;
+            for (int i = 0; i < counts.Length; i++)
+                if (counts[i] == min && chosen-- == 0) return i;
+            return 0;
+        }
+
         /// <summary>Milestones keep their own, slower rhythm.</summary>
         public const int DefaultMilestoneEvery = 15;
         public bool AllFacesUnlocked => UnlockedFaces >= CubeFaces.Count;
@@ -289,6 +314,7 @@ namespace SoothingStack.Gameplay
             tapQueued = false;
             debugUnlocks = 0;
             forcedNextColour = -1;
+            landedSinceAllOpen = 0;
             sliderFace = -1;
             presentedFace = -1;
             UnlockedFaces = 0;
@@ -555,7 +581,9 @@ namespace SoothingStack.Gameplay
                 fs.top = block.GetComponent<Renderer>();
                 fs.topGlow = BlockPalette.BrickGlow(layerIndex);
                 if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
+                bool wasAllOpen = AllFacesUnlocked;
                 ApplyUnlocks();
+                if (wasAllOpen && ShouldGlideToLowest(++landedSinceAllOpen, GlideToLowestEvery)) GlideToLowestStack();
                 SpawnNext();
             }));
         }
@@ -681,6 +709,18 @@ namespace SoothingStack.Gameplay
                 // ...to that face's resting view: the default view carried onto the new face.
                 rig?.FlyToFace(fs.root.rotation);
             }
+        }
+
+        /// <summary>Sends the next block to the shortest stack (a random one if they tie) and glides the camera to
+        /// that face's resting view; the block waits for the glide to settle, as for a new face.</summary>
+        void GlideToLowestStack()
+        {
+            var counts = new int[faces.Length];
+            for (int i = 0; i < faces.Length; i++) counts[i] = faces[i].count;
+            int face = LowestStack(counts, n => Random.Range(0, n));
+            forcedNextColour = face;
+            LastEvent = $"On to the {CubeFaces.Names[face]} face";
+            rig?.FlyToFace(faces[face].root.rotation);
         }
 
         // ---------------- Spawning ----------------
