@@ -205,25 +205,58 @@ namespace SoothingStack.Tests
         }
 
         [UnityTest]
-        public IEnumerator ThreeStacks_OpenANewFace_AndTheCameraGlidesToItsRestingView()
+        public IEnumerator ThreeStacks_OpenANewFace_TheNextBlockWaitsForTheGlide_ThenTheBeaconGuides()
         {
             Time.timeScale = 3f;
             var rig = Object.FindAnyObjectByType<CameraRig>();
+            var faces = (System.Array)typeof(MonolithGame).GetField("faces", Any).GetValue(game);
+            bool checkedTopBreath = false;
             float start = Time.time;
             while (game.UnlockedFaces < 2 && Time.time - start < 60f)
             {
                 var cur = typeof(MonolithGame).GetField("current", Any).GetValue(game) as SlidingBlock;
                 if (cur != null && cur.enabled && !Dropping && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) < 0.06f) Call("OnTap");
+                // Once a brick is on the top face (the beacon), its glow breathes.
+                object top0 = faces.GetValue(0);
+                var topBrick = (Renderer)top0.GetType().GetField("top").GetValue(top0);
+                if (!checkedTopBreath && topBrick != null && game.Score == 1 && game.BeaconFace == 0)
+                {
+                    float lo = float.MaxValue, hi = float.MinValue, t0 = Time.time;
+                    while (Time.time - t0 < Beacon.BreathSeconds && game.Score == 1)
+                    {
+                        float g = topBrick.sharedMaterial.GetFloat("_Glow");
+                        lo = Mathf.Min(lo, g);
+                        hi = Mathf.Max(hi, g);
+                        yield return null;
+                    }
+                    Assert.Greater(hi - lo, Beacon.TopPulse * 0.6f, "the top brick of the beacon face breathes");
+                    checkedTopBreath = true;
+                }
                 yield return null;
             }
+            Assert.IsTrue(checkedTopBreath, "the top-brick breath was measured");
             Assert.AreEqual(2, game.UnlockedFaces, "the second face opens after 3 stacks");
             Assert.AreEqual(3, game.Score);
-            var faces = (System.Array)typeof(MonolithGame).GetField("faces", Any).GetValue(game);
             object fs = faces.GetValue(1);
             var root = (Transform)fs.GetType().GetField("root").GetValue(fs);
 
+            // The glide is under way: no block may appear until the view has settled.
+            Assert.IsTrue(rig.IsFlying, "gliding to the new face");
+            Assert.AreEqual(1, game.BeaconFace, "the beacon is already on the new face");
+            int framesWaiting = 0;
+            while (rig.IsFlying)
+            {
+                Assert.IsFalse(game.HasIncoming, "no block spawns during the glide");
+                framesWaiting++;
+                yield return null;
+            }
+            Assert.Greater(framesWaiting, 10);
             float wait = Time.time;
-            while (Time.time - wait < CameraRig.FlySeconds + 0.5f) yield return null;
+            while (!game.HasIncoming && Time.time - wait < 2f) yield return null;
+            Assert.IsTrue(game.HasIncoming, "the next block arrives once the view is still");
+            Assert.IsFalse(game.WaitingForCamera);
+            Assert.AreEqual(1, (int)typeof(MonolithGame).GetField("sliderFace", Any).GetValue(game), "it slides over the new face");
+            Assert.IsFalse(game.BeaconNeedsCue, "the beacon face is in view: no edge cue");
             Assert.Less(Vector3.Angle(rig.transform.up, root.up), 35f, "the new face is 'up' on screen, like the default view");
             Vector3 toCam = (rig.transform.position - root.position).normalized;
             Assert.AreEqual(Vector3.Angle(Vector3.up, CameraRig.RestDirectionFor(Quaternion.identity, -40f, rig.BasePitch)),

@@ -77,6 +77,9 @@ namespace SoothingStack.Gameplay
             public float topY;
             public int count;
             public bool unlocked;
+            /// <summary>The brick on top of this face's stack (it breathes when this face is the beacon), and its resting glow.</summary>
+            public Renderer top;
+            public float topGlow;
         }
 
         MonolithAudio audioOut;
@@ -102,6 +105,7 @@ namespace SoothingStack.Gameplay
         FaceHalo[] halos;
         int debugUnlocks;
         int forcedNextColour = -1;
+        bool awaitingGlide;
 
         public RunMode Mode => mode;
         public int Score => structure != null ? structure.Count : 0;
@@ -131,6 +135,19 @@ namespace SoothingStack.Gameplay
         /// <summary>Solid stacks placed toward the next face unlock.</summary>
         public int ProgressToNextFace => faceUnlockEvery > 0 ? Score % faceUnlockEvery : 0;
         public bool HasIncoming => current != null;
+        /// <summary>True while the next block is held back until a camera glide has settled on its resting view.</summary>
+        public bool WaitingForCamera => awaitingGlide;
+        /// <summary>The face that wants the next block: it (and the brick on top of its stack) breathes. -1 when none.</summary>
+        public int BeaconFace => IsGameOver || faces == null ? -1
+            : current != null ? currentColour
+            : forcedNextColour >= 0 ? forcedNextColour : currentColour;
+        /// <summary>True when the beacon face is turned away from the player, so an edge glow shows which way to orbit.</summary>
+        public bool BeaconNeedsCue { get; private set; }
+        /// <summary>Screen direction (y up) from the cube toward the beacon face.</summary>
+        public Vector2 BeaconScreenDirection { get; private set; }
+        public Color BeaconColour => BeaconFace >= 0 ? BlockPalette.Plate(BeaconFace) : Color.white;
+        /// <summary>Short pause after a glide before the next block appears, so it arrives on a still view.</summary>
+        public const float GlideSettleSeconds = 0.25f;
         public int IncomingColourIndex => currentColour;
         /// <summary>The face in play: the one turned toward the player (see CubeFaces.PresentedFace).</summary>
         public int StackFace => presentedFace >= 0 ? presentedFace : 0;
@@ -346,13 +363,40 @@ namespace SoothingStack.Gameplay
             presentedFace = CubeFaces.PresentedFace(cube.transform.rotation, toCam, cam.transform.up, presentedFace, i => faces[i].unlocked);
         }
 
-        /// <summary>The face this block belongs on glows brightest; other open faces glow softly.</summary>
+        /// <summary>
+        /// The breathing beacon: the face that wants the next block glows brightest on a slow breath, and so does the
+        /// brick on top of its stack; other open faces glow softly. If the beacon face is turned away, flag the edge cue.
+        /// </summary>
         void UpdateHalos()
         {
             if (halos == null || faces == null) return;
-            int target = current != null && !IsGameOver ? currentColour : -1;
+            int target = BeaconFace;
+            float breath = Beacon.Breath(Time.time);
             for (int i = 0; i < halos.Length; i++)
+            {
                 if (halos[i] != null) halos[i].SetLevel(FaceHalo.Level(i == target, faces[i].unlocked && !IsGameOver, Time.time));
+                var top = faces[i].top;
+                if (top != null && top.sharedMaterial.HasProperty("_Glow"))
+                    top.sharedMaterial.SetFloat("_Glow", faces[i].topGlow + (i == target ? Beacon.TopPulse * breath : 0f));
+            }
+            UpdateBeaconCue(target);
+        }
+
+        void UpdateBeaconCue(int target)
+        {
+            var cam = rig != null ? rig.Cam : Camera.main;
+            if (target < 0 || cam == null || cube == null || AwaitingMissChoice || !faces[target].unlocked)
+            {
+                BeaconNeedsCue = false;
+                return;
+            }
+            Vector3 centre = cube.transform.position;
+            Vector3 n = faces[target].root.up;
+            BeaconNeedsCue = Beacon.NeedsCue(n, cam.transform.position - centre);
+            if (!BeaconNeedsCue) return;
+            Vector3 c = cam.WorldToScreenPoint(centre);
+            Vector3 p = cam.WorldToScreenPoint(centre + n * (coreSize * 0.5f + faces[target].topY + 1.5f));
+            BeaconScreenDirection = Beacon.ScreenDirection(c, p, p.z);
         }
 
         // ---------------- Input ----------------
@@ -501,6 +545,8 @@ namespace SoothingStack.Gameplay
                 // Glowing geometry plays from the same success cues as the chimes, so it never shows on a chop.
                 fx.Play(plan.Success, fs.root, topLocal, tint);
                 dropping = false;
+                fs.top = block.GetComponent<Renderer>();
+                fs.topGlow = BlockPalette.BrickGlow(layerIndex);
                 if (reachedMilestone) StartCoroutine(Milestone(scoreAtPlace, fs.root, topLocal, tint));
                 ApplyUnlocks();
                 SpawnNext();
@@ -579,6 +625,16 @@ namespace SoothingStack.Gameplay
             NewRun();
         }
 
+        IEnumerator SpawnAfterGlide()
+        {
+            awaitingGlide = true;
+            while (rig != null && rig.IsFlying) yield return null;
+            yield return new WaitForSeconds(GlideSettleSeconds);
+            awaitingGlide = false;
+            UpdatePresentedFace();
+            SpawnNext();
+        }
+
         IEnumerator SpawnAfter(float seconds)
         {
             yield return new WaitForSeconds(seconds);
@@ -625,6 +681,12 @@ namespace SoothingStack.Gameplay
         void SpawnNext()
         {
             if (IsGameOver || AwaitingMissChoice || current != null) return;
+            // Never spawn into a moving view: wait for the glide to a new face to settle on its resting view.
+            if (rig != null && rig.IsFlying)
+            {
+                if (!awaitingGlide) StartCoroutine(SpawnAfterGlide());
+                return;
+            }
             int colour = forcedNextColour >= 0 ? forcedNextColour : Random.Range(0, UnlockedFaces);
             forcedNextColour = -1;
 

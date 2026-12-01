@@ -38,6 +38,7 @@ namespace SoothingStack.Gameplay
             hint.fontSize = Mathf.RoundToInt(15 * s);
             button.fontSize = Mathf.RoundToInt(16 * s);
             score.normal.textColor = title.normal.textColor = Color.white;
+            DrawBeaconCue(s);
             line.normal.textColor = new Color(1f, 1f, 1f, 0.8f);
             hint.normal.textColor = new Color(1f, 1f, 1f, 0.5f);
 
@@ -127,8 +128,39 @@ namespace SoothingStack.Gameplay
             if (game.Score == 0 && !game.IsGameOver)
             {
                 GUI.Label(new Rect(8 * s, Screen.height - 48 * s, w - 16 * s, 44 * s),
-                    "Drag: turn · Tap/Space: drop · Wheel/pinch: zoom\nRight-drag/two fingers: look around · C: recentre", hint);
+                    "Drag: look around · Tap/Space: drop · Wheel/pinch: zoom\nFollow the breathing glow · C: this face's view", hint);
             }
+        }
+
+        static Texture2D glowSprite;
+
+        /// <summary>A soft glow at the screen edge, on the side to orbit toward, breathing with the beacon.</summary>
+        void DrawBeaconCue(float s)
+        {
+            if (!game.BeaconNeedsCue || game.IsGameOver || game.AwaitingMissChoice) return;
+            if (glowSprite == null)
+            {
+                const int n = 64;
+                glowSprite = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "BeaconGlow" };
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    glowSprite.SetPixel(x, y, new Color(1f, 1f, 1f, a * a * a));
+                }
+                glowSprite.Apply();
+            }
+            Vector2 dir = game.BeaconScreenDirection;
+            Vector2 p = Beacon.EdgePoint(new Vector2(Screen.width, Screen.height), dir, 0f);
+            float size = Mathf.Min(Screen.width, Screen.height) * 0.55f;
+            var c = Color.Lerp(game.BeaconColour, Color.white, 0.35f);
+            c.a = Beacon.CueAlpha(Beacon.Breath(Time.time));
+            var old = GUI.color;
+            GUI.color = c;
+            // Screen y is up; GUI y is down.
+            GUI.DrawTexture(new Rect(p.x - size * 0.5f, Screen.height - p.y - size * 0.5f, size, size), glowSprite);
+            GUI.color = old;
         }
 
         static void Fill(Rect r, Color c)

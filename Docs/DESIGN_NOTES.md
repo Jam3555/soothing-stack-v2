@@ -225,3 +225,13 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   face (same yaw and elevation over it, the face as screen-up, so its stack rises up the screen and blocks fall
   down it). A new face: glide (2.8 s) to its resting view. C / Home: glide (1.4 s) to the resting view of the face
   in play. Dragging orbits around the current "up" and takes over from any glide.
+
+## Round 17: no spawn during a glide; the breathing beacon
+
+- SpawnNext waits while the camera glides to a new face, plus 0.25 s to settle, then spawns on the face now in view.
+  Dragging during the glide ends it, and the block then spawns straight away.
+- Breathing beacon (calm call-and-response): the face that wants the next block, and the brick on top of its stack,
+  glow on one slow 3.6 s breath (brightest on the in-breath). No timers, no flashing. When that face is turned away,
+  a faint glow (12-38% opacity) breathes at the screen edge on the side to orbit toward.
+- Kept as before: auto-glides only on a new face unlock; later face changes are the player's, guided by the beacon.
+  Zen accepts any open face (only the match bonus is missed); Challenge ends the run on the wrong colour.

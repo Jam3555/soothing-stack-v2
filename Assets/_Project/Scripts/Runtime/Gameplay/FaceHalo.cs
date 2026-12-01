@@ -18,7 +18,7 @@ namespace SoothingStack.Gameplay
         public const float TargetLevel = 1.8f;
         /// <summary>How far the target's glow dips on each slow breath (fraction of TargetLevel).</summary>
         public const float BreathDepth = 0.35f;
-        public const float BreathSeconds = 2.4f;
+        public const float BreathSeconds = Beacon.BreathSeconds;
         /// <summary>A face that can be stacked on but is not this block's: a faint glow with no bloom.</summary>
         public const float OpenLevel = 0.25f;
 
@@ -34,8 +34,8 @@ namespace SoothingStack.Gameplay
         {
             if (!unlocked) return 0f;
             if (!isTarget) return OpenLevel;
-            float breath = 0.5f * (1f - Mathf.Cos(time * 2f * Mathf.PI / BreathSeconds));
-            return TargetLevel * (1f - BreathDepth * breath);
+            // Brightest on the in-breath, in step with the top brick and the edge cue.
+            return TargetLevel * (1f - BreathDepth * (1f - Beacon.Breath(time)));
         }
 
         /// <param name="halfWidth">Half the width of the face.</param>
