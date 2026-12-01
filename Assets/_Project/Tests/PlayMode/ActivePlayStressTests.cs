@@ -285,7 +285,11 @@ namespace SoothingStack.Tests
             Assert.IsNotNull(rune, "a v1 rune light is playing");
             Assert.IsTrue(rune.transform.parent.name.StartsWith("Face_"), "on the face that earned it");
             foreach (var r in rune.GetComponentsInChildren<ParticleSystemRenderer>())
+            {
                 Assert.AreNotEqual(ParticleSystemRenderMode.HorizontalBillboard, r.renderMode, r.name);
+                if (r.sharedMaterial.HasProperty("_TintColor"))
+                    Assert.Greater(r.sharedMaterial.GetColor("_TintColor").maxColorComponent, 1f, r.name + " burns bright enough to bloom");
+            }
             bool emitting = false;
             foreach (var ps in rune.GetComponentsInChildren<ParticleSystem>()) emitting |= ps.isPlaying;
             Assert.IsTrue(emitting);

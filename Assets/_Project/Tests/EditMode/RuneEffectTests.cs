@@ -96,6 +96,27 @@ namespace SoothingStack.Tests
         }
 
         [Test]
+        public void RuneLights_BurnIntoHdr_SoTheyBloomStrongly()
+        {
+            RequireRunes();
+            foreach (var path in Paths)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var go = Object.Instantiate(prefab);
+                RuneEffect.Brighten(go);
+                foreach (var r in go.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                {
+                    if (!r.sharedMaterial.HasProperty("_TintColor")) continue;
+                    Color c = r.sharedMaterial.GetColor("_TintColor");
+                    // The legacy additive shader doubles the tint: anything over 0.5 tint can pass the bloom threshold of 1.
+                    Assert.GreaterOrEqual(c.maxColorComponent * 2f, 2f * RuneEffect.Bloom * 0.5f - 1e-4f, path + "/" + r.name);
+                }
+                Object.DestroyImmediate(go);
+            }
+            Assert.GreaterOrEqual(RuneEffect.Bloom, 3f, "much brighter than v1's materials");
+        }
+
+        [Test]
         public void RuneSize_KeepsV1Proportions()
         {
             Assert.AreEqual(1.1f, RuneEffect.ScaleFor(3f), 1e-5f, "a v1-sized block gets v1's scale");

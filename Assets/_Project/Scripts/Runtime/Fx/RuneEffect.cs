@@ -18,6 +18,35 @@ namespace SoothingStack.Fx
         public const float V1PrefabScale = 1.1f;
         /// <summary>The v1 rune circle's start size (world units at scale 1).</summary>
         public const float RuneSize = 10f;
+        /// <summary>
+        /// How much brighter than v1's materials the rune lights burn. The legacy additive particle shader outputs
+        /// 2 x tint x texture, and v1's tints of 0.5 top out right at the bloom threshold, so they barely bloomed.
+        /// Lifting the tint into HDR makes the runes, glow, ring and flare bloom strongly (playtest round 19).
+        /// </summary>
+        public const float Bloom = 4f;
+
+        static readonly int TintId = Shader.PropertyToID("_TintColor");
+        static readonly System.Collections.Generic.Dictionary<Material, Material> bright =
+            new System.Collections.Generic.Dictionary<Material, Material>();
+
+        /// <summary>A copy of <paramref name="m"/> with its tint lifted by <see cref="Bloom"/> (alpha unchanged), made once per material.</summary>
+        public static Material Brightened(Material m)
+        {
+            if (m == null || !m.HasProperty(TintId)) return m;
+            if (bright.TryGetValue(m, out var copy) && copy != null) return copy;
+            copy = new Material(m) { name = m.name + " (bloom)" };
+            Color c = m.GetColor(TintId);
+            copy.SetColor(TintId, new Color(c.r * Bloom, c.g * Bloom, c.b * Bloom, c.a));
+            bright[m] = copy;
+            return copy;
+        }
+
+        /// <summary>Puts every layer on its brightened material.</summary>
+        public static void Brighten(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                r.sharedMaterial = Brightened(r.sharedMaterial);
+        }
 
         /// <summary>Effect for a success cue, as v1 used them: base rune for a perfect, rune 1 for a combo,
         /// runes 2-4 in turn for milestones, rune 5 for a super milestone. -1 for none.</summary>
@@ -52,6 +81,7 @@ namespace SoothingStack.Fx
             go.transform.localScale = Vector3.one * scale;
             LayFlat(go);
             Recolour(go, tint);
+            Brighten(go);
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {
                 ps.Clear(false);

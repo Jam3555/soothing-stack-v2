@@ -89,6 +89,7 @@ namespace SoothingStack.Fx
                     warm.SetActive(false);
                     RuneEffect.LayFlat(warm);
                     RuneEffect.Recolour(warm, Color.white);
+                    RuneEffect.Brighten(warm);
                     Destroy(warm);
                 }
             }
