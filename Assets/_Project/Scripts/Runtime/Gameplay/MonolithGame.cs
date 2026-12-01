@@ -291,6 +291,8 @@ namespace SoothingStack.Gameplay
             LastEvent = mode == RunMode.Zen ? "Zen: missed blocks fall away" : "Challenge: a miss or wrong colour ends the run";
 
             rig?.SnapTo(FocusPoint(), StackRadius());
+            // v1's rune lights keep v1's size relative to a block.
+            fx.RuneScale = RuneEffect.ScaleFor(coreSize * FaceHalo.SlabFraction);
             UpdatePresentedFace();
             environment?.ResetGrowth();
             SpawnNext();

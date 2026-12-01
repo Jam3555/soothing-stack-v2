@@ -34,6 +34,33 @@ namespace SoothingStack.Fx
         [Tooltip("Pixels across each pattern's texture.")]
         [SerializeField] int textureSize = 1024;
 
+        [Header("v1 rune lights (FX_UI)")]
+        [Tooltip("James's v1 effects, in order: perfect, combo, milestone A, B, C, super milestone. When all six are set " +
+                 "they play instead of the procedural patterns.")]
+        [SerializeField] GameObject[] runeEffects = new GameObject[6];
+
+        /// <summary>Seconds after a rune lights up before its faint ghost begins to show (the rune has faded by then),
+        /// and how long the ghost takes to settle. Settled within GlowEnvelope.MaxSettleSeconds.</summary>
+        public const float RuneGhostDelay = 2.5f;
+        public const float RuneGhostFade = 2f;
+
+        readonly Dictionary<int, Material> runeGhostMaterials = new Dictionary<int, Material>();
+        int milestoneCount;
+
+        /// <summary>Scale of the v1 rune effects (set from the slab width so v1's proportions hold).</summary>
+        public float RuneScale { get; set; } = 1.2f;
+
+        /// <summary>True when the v1 rune effects are wired in and play instead of the procedural patterns.</summary>
+        public bool UsesRunes
+        {
+            get
+            {
+                if (runeEffects == null || runeEffects.Length < 6) return false;
+                foreach (var r in runeEffects) if (r == null) return false;
+                return true;
+            }
+        }
+
         readonly Dictionary<GlowPattern, Mesh> meshes = new Dictionary<GlowPattern, Mesh>();
         readonly Dictionary<GlowPattern, Material> materials = new Dictionary<GlowPattern, Material>();
         readonly Queue<GlowBurst> ghosts = new Queue<GlowBurst>();
@@ -53,6 +80,18 @@ namespace SoothingStack.Fx
             // Draw the patterns up front so the first perfect never hitches.
             if (glowMaterial != null)
                 foreach (GlowPattern p in System.Enum.GetValues(typeof(GlowPattern))) Prepare(p);
+            // Load each v1 rune light once up front (inactive), so the first perfect never stutters.
+            if (UsesRunes)
+            {
+                foreach (var prefab in runeEffects)
+                {
+                    var warm = Instantiate(prefab, transform, false);
+                    warm.SetActive(false);
+                    RuneEffect.LayFlat(warm);
+                    RuneEffect.Recolour(warm, Color.white);
+                    Destroy(warm);
+                }
+            }
         }
 
         void Prepare(GlowPattern pattern)
@@ -69,6 +108,12 @@ namespace SoothingStack.Fx
         /// Sizes are fixed, whatever the size of the block that earned them.</summary>
         public void Play(IReadOnlyList<SuccessCue> cues, Transform parent, Vector3 localPos, Color tint)
         {
+            if (UsesRunes)
+            {
+                PlayRunes(cues, parent, localPos, tint);
+                return;
+            }
+
             bool combo = false;
             float biggest = 0f;
             foreach (var c in cues)
@@ -111,6 +156,50 @@ namespace SoothingStack.Fx
                         break;
                 }
             }
+        }
+
+        /// <summary>v1's rune lights, as v1 used them, each leaving a faint ghost of its rune circle (ruling R2).</summary>
+        void PlayRunes(IReadOnlyList<SuccessCue> cues, Transform parent, Vector3 localPos, Color tint)
+        {
+            if (parent == null) return;
+            bool combo = false;
+            foreach (var c in cues) combo |= c == SuccessCue.ComboChime;
+            foreach (var cue in cues)
+            {
+                if (cue == SuccessCue.PerfectChime && combo) continue; // the combo rune replaces the perfect one, as in v1
+                int index = RuneEffect.IndexFor(cue, milestoneCount);
+                if (index < 0) continue;
+                if (cue == SuccessCue.MilestoneChime) milestoneCount++;
+                RuneEffect.Spawn(runeEffects[index], parent, localPos, tint, RuneScale);
+                RuneGhost(index, parent, localPos, tint);
+            }
+        }
+
+        void RuneGhost(int index, Transform parent, Vector3 localPos, Color tint)
+        {
+            if (glowMaterial == null) return;
+            if (!runeGhostMaterials.TryGetValue(index, out var mat))
+            {
+                var tex = RuneEffect.RuneTexture(runeEffects[index]);
+                if (tex == null) return;
+                mat = new Material(glowMaterial) { name = "RuneGhost_" + index };
+                mat.SetTexture("_MainTex", tex);
+                mat.SetFloat("_Halo", 0f);
+                mat.SetFloat("_WhiteHot", 0f);
+                runeGhostMaterials[index] = mat;
+            }
+            Prepare(GlowPattern.SeedOfLife);
+            var go = new GameObject("RuneGhost_" + index);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos + Vector3.up * 0.01f;
+            go.AddComponent<MeshFilter>().sharedMesh = meshes[GlowPattern.SeedOfLife]; // a plain quad over +/- Extent
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var burst = go.AddComponent<GlowBurst>();
+            burst.BeginGhost(tint, RuneEffect.RuneSize * RuneScale / (2f * SacredGeometry.Extent), RuneGhostDelay, RuneGhostFade);
+            KeepGhost(burst);
         }
 
         /// <summary>The inner pattern of a layered burst: a paler shade of the same colour.</summary>
@@ -173,6 +262,25 @@ namespace SoothingStack.Fx
         const float RetireSeconds = 2.5f;
         Quaternion startRotation;
 
+        bool ghostOnly;
+        float ghostDelay, ghostFade;
+
+        /// <summary>A ghost that only fades in (no bloom, no growth or spin): after <paramref name="delay"/> it eases up
+        /// to the ghost's faint level over <paramref name="fade"/> seconds and stays.</summary>
+        public void BeginGhost(Color tint, float radius, float delay, float fade)
+        {
+            ghostOnly = true;
+            ghostDelay = Mathf.Max(0f, delay);
+            ghostFade = Mathf.Max(0.05f, fade);
+            Begin(tint, GlowEnvelope.NoBloomLevel, radius, radius, ghostDelay + ghostFade, 0f);
+        }
+
+        /// <summary>Opacity of a fade-in ghost at <paramref name="elapsed"/> seconds.</summary>
+        public static float GhostFadeIn(float elapsed, float delay, float fade)
+            => GlowEnvelope.GhostAlpha * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - delay) / Mathf.Max(0.05f, fade)));
+
+        public float CurrentAlpha { get; private set; }
+
         public void Begin(Color tint, float peakBoost, float fromRadius, float toRadius, float duration, float spinDegrees)
         {
             mr = GetComponent<MeshRenderer>();
@@ -227,13 +335,23 @@ namespace SoothingStack.Fx
         void Apply()
         {
             float elapsed = t * seconds;
+            if (ghostOnly)
+            {
+                transform.localScale = Vector3.one * to;
+                transform.localRotation = startRotation;
+                var g = colour * GlowEnvelope.NoBloomLevel;
+                g.a = CurrentAlpha = GhostFadeIn(elapsed, ghostDelay, ghostFade);
+                block.SetColor(ColorId, g);
+                mr.SetPropertyBlock(block);
+                return;
+            }
             transform.localScale = Vector3.one * Mathf.Lerp(from, to, GlowEnvelope.Growth(t));
             // Turns gently while it shines, then rests.
             transform.localRotation = startRotation * Quaternion.Euler(0f, spin * t, 0f);
             // Brightness (HDR, what bloom feeds on) and opacity follow separate curves: the bloom is gone in about
             // a second and a half, while the lines themselves ease down to a faint ghost.
             var c = colour * GlowEnvelope.Boost(elapsed, peak);
-            c.a = GlowEnvelope.Alpha(elapsed, seconds);
+            c.a = CurrentAlpha = GlowEnvelope.Alpha(elapsed, seconds);
             block.SetColor(ColorId, c);
             mr.SetPropertyBlock(block);
         }

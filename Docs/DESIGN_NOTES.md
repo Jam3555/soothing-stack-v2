@@ -235,3 +235,15 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   a faint glow (12-38% opacity) breathes at the screen edge on the side to orbit toward.
 - Kept as before: auto-glides only on a new face unlock; later face changes are the player's, guided by the beacon.
   Zen accepts any open face (only the match bonus is missed); Challenge ends the run on the wrong colour.
+
+## Round 18: v1's rune-light effects brought over (James's call, reverses "no paid third-party assets")
+
+- The six FX_UI_RuneLight prefabs from v1 (F:\SoothingStack) and only the materials/textures they use are in
+  Assets/ThirdParty/FX_UI (28 files, ~7 MB, GUIDs kept, textures capped at 1024). They use Unity's legacy particle
+  shaders, which URP still draws. Licensed to James via the Asset Store: kept out of the public GitHub repo
+  (.gitignore). Without them the game falls back to the procedural geometry, and the asset tests skip.
+- Same cues as v1: perfect = RuneLight, combo = RuneLight 1, milestones cycle RuneLight 2-4, super = RuneLight 5,
+  at v1's rune-to-block proportions. v1's world-flat layers are re-oriented to lie on whichever face earned them, and
+  recoloured to the glow palette (white low, toward purple higher), keeping v1's brightness and fades.
+- Each rune leaves a faint ghost of its rune circle (ruling R2): fades in from 2.5 s to the 5% ghost level by 4.5 s.
+- Prefabs are pre-loaded at start so the first perfect does not stutter.

@@ -267,6 +267,40 @@ namespace SoothingStack.Tests
         }
 
         [UnityTest]
+        public IEnumerator APerfect_PlaysV1sRuneLight_OnTheFace_ThenLeavesAFaintGhost()
+        {
+            Time.timeScale = 2f;
+            var fx = Object.FindAnyObjectByType<SoothingStack.Fx.SacredGeometryFx>();
+            Assume.That(fx.UsesRunes, "FX_UI rune lights not present in this checkout (kept out of the public repo)");
+            float start = Time.time;
+            while (game.Score < 1 && Time.time - start < 20f)
+            {
+                var cur = typeof(MonolithGame).GetField("current", Any).GetValue(game) as SlidingBlock;
+                if (cur != null && cur.enabled && !Dropping && Mathf.Abs(cur.AxisPosition - StackCentre(cur.AlongX)) < 0.04f) Call("OnTap");
+                yield return null;
+            }
+            Assert.AreEqual(1, game.PerfectStreak, "a perfect landing");
+            yield return null;
+            var rune = Object.FindAnyObjectByType<SoothingStack.Fx.RuneEffect>();
+            Assert.IsNotNull(rune, "a v1 rune light is playing");
+            Assert.IsTrue(rune.transform.parent.name.StartsWith("Face_"), "on the face that earned it");
+            foreach (var r in rune.GetComponentsInChildren<ParticleSystemRenderer>())
+                Assert.AreNotEqual(ParticleSystemRenderMode.HorizontalBillboard, r.renderMode, r.name);
+            bool emitting = false;
+            foreach (var ps in rune.GetComponentsInChildren<ParticleSystem>()) emitting |= ps.isPlaying;
+            Assert.IsTrue(emitting);
+
+            float wait = Time.time;
+            while (Time.time - wait < SoothingStack.Fx.RuneEffect.Lifetime + 0.5f) yield return null;
+            Assert.IsTrue(rune == null, "the rune light removes itself");
+            SoothingStack.Fx.GlowBurst ghost = null;
+            foreach (var g in Object.FindObjectsByType<SoothingStack.Fx.GlowBurst>(FindObjectsSortMode.None))
+                if (g.name.StartsWith("RuneGhost")) ghost = g;
+            Assert.IsNotNull(ghost, "a ghost of the rune stays (ruling R2)");
+            Assert.AreEqual(SoothingStack.Fx.GlowEnvelope.GhostAlpha, ghost.CurrentAlpha, 1e-3f, "at the faint ghost level");
+        }
+
+        [UnityTest]
         public IEnumerator Zen_FiveMissesFromAnOrbitedView_OffersAFreshStart_AndCanKeepGoing()
         {
             Time.timeScale = 4f;

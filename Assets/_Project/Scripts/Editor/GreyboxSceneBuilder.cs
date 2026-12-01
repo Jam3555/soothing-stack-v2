@@ -100,6 +100,15 @@ namespace SoothingStack.EditorTools
             var fx = gameGo.AddComponent<SacredGeometryFx>();
             var fxSo = new SerializedObject(fx);
             fxSo.FindProperty("glowMaterial").objectReferenceValue = BuildGlowMaterial();
+            // James's v1 rune lights (FX_UI pack), in cue order: perfect, combo, milestones A-C, super milestone.
+            var runes = fxSo.FindProperty("runeEffects");
+            runes.arraySize = RunePrefabs.Length;
+            for (int i = 0; i < RunePrefabs.Length; i++)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RunePrefabs[i]);
+                if (prefab == null) Debug.LogWarning("[GreyboxSceneBuilder] Missing v1 rune effect: " + RunePrefabs[i]);
+                runes.GetArrayElementAtIndex(i).objectReferenceValue = prefab;
+            }
             fxSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Bloom makes the HDR lines glow.
@@ -158,6 +167,15 @@ namespace SoothingStack.EditorTools
         }
 
         const string GlowMaterialPath = "Assets/_Project/Materials/SacredGlow.mat";
+        public static readonly string[] RunePrefabs =
+        {
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight.prefab",
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight 1.prefab",
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight 2.prefab",
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight 3.prefab",
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight 4.prefab",
+            "Assets/ThirdParty/FX_UI/RuneLights/FX_UI_RuneLight 5.prefab"
+        };
         const string SkyMaterialPath = "Assets/_Project/Materials/GradientSky.mat";
         const string TexturesRoot = "Assets/_Project/Textures";
         const string AlbedoPath = TexturesRoot + "/ConcreteAlbedo.png";

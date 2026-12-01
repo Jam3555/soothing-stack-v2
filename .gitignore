@@ -77,3 +77,7 @@ desktop.ini
 # Licensed audio (paid libraries + James's own): used locally and in builds, kept out of the PUBLIC repo
 /Assets/_Project/Audio/V1/
 /Assets/_Project/Audio/V1.meta
+
+# Third-party Asset Store content (FX_UI): licensed to James, not for a public repo. Kept locally only.
+/Assets/ThirdParty/FX_UI/
+/Assets/ThirdParty/FX_UI.meta
