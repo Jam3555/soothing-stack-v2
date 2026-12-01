@@ -115,23 +115,98 @@ namespace SoothingStack.Fx
             var cov = new float[size * size];
             float pxPerUnit = size / (2f * Extent);
             float half = Mathf.Max(0.75f, lineWidth * 0.5f * pxPerUnit);
+            // Edges fade over the line's own half-width: a soft, luminous stroke rather than a cut.
+            float feather = Mathf.Max(1f, half);
             foreach (var s in Strokes(pattern).Items)
             {
-                if (s.isCircle) RasterCircle(cov, size, ToPx(s.a, pxPerUnit), s.radius * pxPerUnit, half);
-                else RasterLine(cov, size, ToPx(s.a, pxPerUnit), ToPx(s.b, pxPerUnit), half);
+                if (s.isCircle) RasterCircle(cov, size, ToPx(s.a, pxPerUnit), s.radius * pxPerUnit, half, feather);
+                else RasterLine(cov, size, ToPx(s.a, pxPerUnit), ToPx(s.b, pxPerUnit), half, feather);
             }
             return cov;
         }
 
+
         /// <summary>The pattern as a soft-edged single-channel texture with mipmaps.</summary>
         public static Texture2D Texture(GlowPattern pattern, int size, float lineWidth)
+            => ToTexture(Coverage(pattern, size, lineWidth), size, pattern + "Glow");
+
+        /// <summary>
+        /// A blurred copy of the lines at a quarter of the size: the soft light that spills round them.
+        /// Normalised so its brightest point is 1.
+        /// </summary>
+        public static float[] Halo(float[] coverage, int size, int down, int radius)
         {
-            var cov = Coverage(pattern, size, lineWidth);
+            int n = size / down;
+            var h = new float[n * n];
+            float inv = 1f / (down * down);
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float sum = 0f;
+                for (int yy = 0; yy < down; yy++)
+                for (int xx = 0; xx < down; xx++)
+                    sum += coverage[(y * down + yy) * size + x * down + xx];
+                h[y * n + x] = sum * inv;
+            }
+            // Three box blurs each way make a near-Gaussian glow.
+            var tmp = new float[n * n];
+            for (int pass = 0; pass < 3; pass++)
+            {
+                BoxBlur(h, tmp, n, radius, horizontal: true);
+                BoxBlur(tmp, h, n, radius, horizontal: false);
+            }
+            float max = 0f;
+            foreach (float v in h) max = Mathf.Max(max, v);
+            if (max > 0f) for (int i = 0; i < h.Length; i++) h[i] /= max;
+            return h;
+        }
+
+        public static Texture2D HaloTexture(GlowPattern pattern, int size, float lineWidth, int down = 4, int radius = 5)
+            => ToTexture(Halo(Coverage(pattern, size, lineWidth), size, down, radius), size / down, pattern + "Halo");
+
+        /// <summary>A round sprite from a radial profile (0 at the centre, 1 at the edge): used for the flash,
+        /// the shock ring and the sparkles.</summary>
+        public static Texture2D Radial(int size, System.Func<float, float> profile, string name)
+        {
+            var v = new float[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                v[y * size + x] = r >= 1f ? 0f : Mathf.Clamp01(profile(r));
+            }
+            return ToTexture(v, size, name);
+        }
+
+        static void BoxBlur(float[] src, float[] dst, int n, int r, bool horizontal)
+        {
+            float inv = 1f / (2 * r + 1);
+            for (int line = 0; line < n; line++)
+            {
+                float acc = 0f;
+                for (int k = -r; k <= r; k++) acc += Sample(src, n, line, k, horizontal);
+                for (int i = 0; i < n; i++)
+                {
+                    dst[horizontal ? line * n + i : i * n + line] = acc * inv;
+                    acc += Sample(src, n, line, i + r + 1, horizontal) - Sample(src, n, line, i - r, horizontal);
+                }
+            }
+        }
+
+        static float Sample(float[] src, int n, int line, int i, bool horizontal)
+        {
+            if (i < 0 || i >= n) return 0f;
+            return horizontal ? src[line * n + i] : src[i * n + line];
+        }
+
+        static Texture2D ToTexture(float[] cov, int size, string name)
+        {
             var bytes = new byte[cov.Length];
             for (int i = 0; i < cov.Length; i++) bytes[i] = (byte)Mathf.RoundToInt(Mathf.Clamp01(cov[i]) * 255f);
             var tex = new Texture2D(size, size, TextureFormat.R8, true, true)
             {
-                name = pattern + "Glow",
+                name = name,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear,
                 anisoLevel = 4
@@ -143,18 +218,20 @@ namespace SoothingStack.Fx
 
         static Vector2 ToPx(Vector2 p, float pxPerUnit) => new Vector2((p.x + Extent) * pxPerUnit, (p.y + Extent) * pxPerUnit);
 
-        static void Put(float[] cov, int size, int x, int y, float d, float half)
+        static void Put(float[] cov, int size, int x, int y, float d, float half, float feather)
         {
             if ((uint)x >= (uint)size || (uint)y >= (uint)size) return;
-            float c = Mathf.Clamp01(half + 0.5f - d);
+            // Full strength along the middle, easing to nothing over a few pixels at each edge.
+            float c = Mathf.Clamp01((half - d) / feather + 0.5f);
+            c = c * c * (3f - 2f * c);
             int i = y * size + x;
             if (c > cov[i]) cov[i] = c;
         }
 
         // Only the pixels in a thin band around each stroke are visited, so even Metatron's 78 lines build quickly.
-        static void RasterCircle(float[] cov, int size, Vector2 c, float r, float half)
+        static void RasterCircle(float[] cov, int size, Vector2 c, float r, float half, float feather)
         {
-            float outer = r + half + 1f, inner = r - half - 1f;
+            float outer = r + half + feather + 1f, inner = r - half - feather - 1f;
             int y0 = Mathf.FloorToInt(c.y - outer), y1 = Mathf.CeilToInt(c.y + outer);
             for (int y = y0; y <= y1; y++)
             {
@@ -172,18 +249,18 @@ namespace SoothingStack.Fx
                     {
                         float dx = x + 0.5f - c.x;
                         float d = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - r);
-                        Put(cov, size, x, y, d, half);
+                        Put(cov, size, x, y, d, half, feather);
                     }
                 }
             }
         }
 
-        static void RasterLine(float[] cov, int size, Vector2 a, Vector2 b, float half)
+        static void RasterLine(float[] cov, int size, Vector2 a, Vector2 b, float half, float feather)
         {
             Vector2 ab = b - a;
             float len2 = ab.sqrMagnitude;
             if (len2 < 1e-6f) return;
-            float pad = half + 1f;
+            float pad = half + feather + 1f;
             int y0 = Mathf.FloorToInt(Mathf.Min(a.y, b.y) - pad), y1 = Mathf.CeilToInt(Mathf.Max(a.y, b.y) + pad);
             float minX = Mathf.Min(a.x, b.x) - pad, maxX = Mathf.Max(a.x, b.x) + pad;
             for (int y = y0; y <= y1; y++)
@@ -203,7 +280,7 @@ namespace SoothingStack.Fx
                     Vector2 p = new Vector2(x + 0.5f, py);
                     float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
                     float d = Vector2.Distance(p, a + ab * t);
-                    Put(cov, size, x, y, d, half);
+                    Put(cov, size, x, y, d, half, feather);
                 }
             }
         }

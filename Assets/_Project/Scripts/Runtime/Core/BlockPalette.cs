@@ -12,15 +12,16 @@ namespace SoothingStack.Core
         /// <summary>Hue per face: Top blue, Front peach, Right green, Back violet, Left butter, Bottom rose.</summary>
         public static readonly float[] FaceHues = { 0.58f, 0.07f, 0.36f, 0.80f, 0.14f, 0.95f };
 
-        /// <summary>Layers over which a stack goes from richest to palest.</summary>
-        public const int GradientLayers = 40;
-        /// <summary>Total hue drift over the gradient (a subtle rainbow, about a seventh of the wheel).</summary>
-        public const float HueDrift = 0.14f;
+        /// <summary>Layers over which a stack goes from its face's colour to near white. Like v1 (which moved a
+        /// fifth of the way to the next colour per block), every block is a visible step from the one below.</summary>
+        public const int GradientLayers = 12;
+        /// <summary>Total hue drift over the gradient (just a hint).</summary>
+        public const float HueDrift = 0.06f;
 
-        // Light pastels: a soft wash of colour over pale stone, never dark or heavy (playtest round 9).
-        public const float BottomSaturation = 0.3f;
-        public const float TopSaturation = 0.08f;
-        public const float BottomValue = 0.94f;
+        // The face's colour at the base, rising in even steps to almost white (playtest round 13).
+        public const float BottomSaturation = 0.45f;
+        public const float TopSaturation = 0.03f;
+        public const float BottomValue = 0.9f;
         public const float TopValue = 1f;
 
         /// <summary>0 at a face's first layer, 1 at GradientLayers and beyond.</summary>
@@ -32,8 +33,8 @@ namespace SoothingStack.Core
         public static Color Block(int face, int layer)
         {
             float t = Height(layer);
-            // Eased, so the first layers keep their richness a little longer, like v1's slow climb.
-            float e = t * t * (3f - 2f * t);
+            // Even steps, so every block reads as one clear step paler than the one below.
+            float e = t;
             return Color.HSVToRGB(Hue(face, layer), Mathf.Lerp(BottomSaturation, TopSaturation, e), Mathf.Lerp(BottomValue, TopValue, e));
         }
 

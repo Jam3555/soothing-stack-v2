@@ -37,6 +37,13 @@ namespace SoothingStack.Gameplay
         /// <summary>Keyboard orbit steps.</summary>
         public const float YawStep = 90f;
         public const float PitchStep = 45f;
+        /// <summary>Glide to a newly opened face: how long, and the view it ends on.</summary>
+        public const float FlySeconds = 2.8f;
+        public const float SidePitch = 8f;
+        public const float BottomPitch = -75f;
+
+        float flyT = -1f, flyFromYaw, flyToYaw, flyFromPitch, flyToPitch;
+        public bool IsFlying => flyT >= 0f;
 
         Vector3 targetFocus, currentFocus;
         float targetScale = 1f, currentScale = 1f;
@@ -82,7 +89,33 @@ namespace SoothingStack.Gameplay
 
         public void PlayMilestoneOrbit()
         {
-            if (orbitT < 0f) orbitT = 0f;
+            if (orbitT < 0f && !IsFlying) orbitT = 0f;
+        }
+
+        /// <summary>
+        /// Total yaw and pitch (degrees) of a view that looks straight at the face with world normal
+        /// <paramref name="normal"/>: from the front for a side face, from above for the top, from below for the bottom.
+        /// </summary>
+        public static Vector2 ViewFor(Vector3 normal, float currentYaw, float basePitch)
+        {
+            if (normal.y > 0.7f) return new Vector2(currentYaw, basePitch);
+            if (normal.y < -0.7f) return new Vector2(currentYaw, BottomPitch);
+            return new Vector2(Mathf.Atan2(-normal.x, -normal.z) * Mathf.Rad2Deg, SidePitch);
+        }
+
+        /// <summary>A slow, eased glide round the cube to face <paramref name="worldNormal"/> (like the milestone orbit).
+        /// The player can take over at any moment by dragging.</summary>
+        public void FlyTo(Vector3 worldNormal)
+        {
+            Vector2 view = ViewFor(worldNormal, baseYaw + userYaw, BasePitch);
+            float toUser = view.x - baseYaw;
+            flyFromYaw = userYaw;
+            flyToYaw = userYaw + Mathf.DeltaAngle(userYaw, toUser);
+            flyFromPitch = userPitch;
+            flyToPitch = Mathf.Clamp(view.y - BasePitch, MinPitch - BasePitch, MaxPitch - BasePitch);
+            flyT = 0f;
+            orbitT = -1f;
+            returning = false;
         }
 
         /// <summary>Zoom by wheel notches or pinch steps (positive = closer).</summary>
@@ -95,6 +128,7 @@ namespace SoothingStack.Gameplay
         public void Orbit(Vector2 pixelDelta)
         {
             returning = false;
+            flyT = -1f;
             float k = orbitDegreesPerScreen / Mathf.Max(1f, Screen.width);
             userYawTarget += pixelDelta.x * k;
             userPitchTarget = Mathf.Clamp(userPitchTarget - pixelDelta.y * k, MinPitch - BasePitch, MaxPitch - BasePitch);
@@ -104,6 +138,7 @@ namespace SoothingStack.Gameplay
         public void OrbitSteps(Vector2Int steps)
         {
             returning = false;
+            flyT = -1f;
             userYawTarget -= steps.x * YawStep;
             userPitchTarget = Mathf.Clamp(userPitchTarget - steps.y * PitchStep, MinPitch - BasePitch, MaxPitch - BasePitch);
         }
@@ -132,9 +167,20 @@ namespace SoothingStack.Gameplay
             currentFocus = Vector3.Lerp(currentFocus, targetFocus, k);
             currentScale = Mathf.Lerp(currentScale, targetScale, k);
 
-            float kv = 1f - Mathf.Exp(-(returning ? returnSharpness : viewSharpness) * Time.deltaTime);
-            userYaw = Mathf.Lerp(userYaw, userYawTarget, kv);
-            userPitch = Mathf.Lerp(userPitch, userPitchTarget, kv);
+            if (flyT >= 0f)
+            {
+                flyT += Time.deltaTime / FlySeconds;
+                float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(flyT));
+                userYaw = userYawTarget = Mathf.Lerp(flyFromYaw, flyToYaw, s);
+                userPitch = userPitchTarget = Mathf.Lerp(flyFromPitch, flyToPitch, s);
+                if (flyT >= 1f) flyT = -1f;
+            }
+            else
+            {
+                float kv = 1f - Mathf.Exp(-(returning ? returnSharpness : viewSharpness) * Time.deltaTime);
+                userYaw = Mathf.Lerp(userYaw, userYawTarget, kv);
+                userPitch = Mathf.Lerp(userPitch, userPitchTarget, kv);
+            }
             userZoom = Mathf.Lerp(userZoom, userZoomTarget, 1f - Mathf.Exp(-viewSharpness * Time.deltaTime));
             if (returning && Mathf.Abs(userYaw) < 0.05f && Mathf.Abs(userPitch) < 0.05f) returning = false;
 

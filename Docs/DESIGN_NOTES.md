@@ -185,3 +185,17 @@ Audio system, camera controller (tween follow + frame monolith), object pooler, 
   keeps stacking on an open face, with blocks falling toward it.
 - Pitch can go down to -85 degrees, so the bottom face is reachable from underneath.
 - With the cube still, chopped pieces fall straight past it and fade, so welding onto neighbouring stacks is rare.
+
+## Round 13: magic glow, glide to new faces, v1-style colour steps (playtest)
+
+- New face: the camera glides round (2.8 s, eased, like the milestone orbit) to look straight at it; a drag takes over.
+  The milestone orbit is skipped while a glide is running.
+- Sacred geometry: line edges feathered over the line's half-width, a pre-blurred halo texture (quarter size,
+  3x box blur) adds soft spill light, the middle of each line burns toward white, brighter peak (intensity 6,
+  line width 0.045). Each success also spawns a MagicFlourish: a quick flash, a blurred shock ring that swells
+  and fades, and ~36 sparkles drifting off the face; all gone in 2.6 s. Bloom/ghost timings from round 8 unchanged.
+  Reference: v1's rune effect layered rune + blurred glow + flash + shock + sparkles (third-party FX_UI asset, not
+  copied; rebuilt procedurally).
+- Colours: like v1 (which stepped a fifth of the way to the next palette colour per block), each block is a visible
+  step: face colour (S 0.45) to near white (S 0.03) in even steps over 12 layers. The sliding block already shows the
+  colour it will have in the stack it is over; the glowing face still marks where it "belongs".

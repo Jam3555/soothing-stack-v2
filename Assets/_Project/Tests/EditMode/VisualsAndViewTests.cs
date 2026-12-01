@@ -42,14 +42,14 @@ namespace SoothingStack.Tests
             for (int face = 0; face < CubeFaces.Count; face++)
             {
                 Color.RGBToHSV(BlockPalette.Block(face, 0), out float h0, out float s0, out float v0);
-                Color.RGBToHSV(BlockPalette.Block(face, 20), out _, out float s1, out float v1);
+                Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers / 2), out _, out float s1, out float v1);
                 Color.RGBToHSV(BlockPalette.Block(face, BlockPalette.GradientLayers), out float h2, out float s2, out float v2);
                 Assert.Greater(s0, s1);
                 Assert.Greater(s1, s2);
                 Assert.Less(v0, v1);
                 Assert.Less(v1, v2 + 1e-4f);
                 float drift = Mathf.Abs(Mathf.DeltaAngle(h0 * 360f, h2 * 360f)) / 360f;
-                Assert.That(drift, Is.InRange(0.05f, 0.2f), "hue drifts, but only a little");
+                Assert.That(drift, Is.InRange(0.03f, 0.1f), "hue drifts, but only a little");
             }
         }
 

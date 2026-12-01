@@ -591,9 +591,10 @@ namespace SoothingStack.Gameplay
             structure.faceCount = UnlockedFaces;
             if (announce)
             {
-                // The next block wears the new colour so the player goes and finds the new face.
+                // The next block belongs on the new face, and the camera glides round to show it.
                 forcedNextColour = index;
                 LastEvent = $"New face unlocked: {CubeFaces.Names[index]}";
+                if (cube != null) rig?.FlyTo(cube.transform.rotation * CubeFaces.Normal(index));
             }
         }
 
@@ -615,12 +616,11 @@ namespace SoothingStack.Gameplay
             if (presentedFace >= 0) AttachSlider(presentedFace);
         }
 
+        /// <summary>Which face this block belongs on (its face glows brightest). The block itself always shows the
+        /// colour it will have in the stack it is sliding over, one step paler than the block below.</summary>
         void SetIncomingColour(int colour)
         {
             currentColour = colour;
-            if (current == null) return;
-            var mat = current.GetComponent<Renderer>().sharedMaterial;
-            mat.SetColor("_BaseColor", FaceColour(colour, faces[colour].count));
         }
 
         /// <summary>Puts the sliding block above the face that is now on top and restarts its pass.</summary>
@@ -633,6 +633,7 @@ namespace SoothingStack.Gameplay
             t.localRotation = Quaternion.identity;
             t.localScale = new Vector3(fs.topSize.x, layerHeight, fs.topSize.y);
             BrickMesh.Fit(current.gameObject, t.localScale);
+            current.GetComponent<Renderer>().sharedMaterial.SetColor("_BaseColor", FaceColour(face, fs.count));
 
             // v1 cadence: swing about the face centre (not the drifting stack top), span set by the block's size,
             // always starting from the near (minimum) end.

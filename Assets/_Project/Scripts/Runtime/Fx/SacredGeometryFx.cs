@@ -12,8 +12,8 @@ namespace SoothingStack.Fx
     {
         [SerializeField] Material glowMaterial;
         [Tooltip("HDR brightness of the lines (bloom picks up anything above 1).")]
-        [SerializeField] float intensity = 4f;
-        [SerializeField] float lineWidth = 0.035f;
+        [SerializeField] float intensity = 6f;
+        [SerializeField] float lineWidth = 0.045f;
 
         // Seconds from the chime until the pattern has settled into its faint ghost. The bloom is gone long before
         // that (GlowEnvelope.BloomEndSeconds); every burst has settled within 5 s.
@@ -61,6 +61,7 @@ namespace SoothingStack.Fx
             meshes[pattern] = SacredGeometry.Build(pattern, lineWidth);
             var mat = new Material(glowMaterial) { name = "Glow_" + pattern };
             mat.SetTexture("_MainTex", SacredGeometry.Texture(pattern, textureSize, lineWidth));
+            mat.SetTexture("_HaloTex", SacredGeometry.HaloTexture(pattern, textureSize, lineWidth));
             materials[pattern] = mat;
         }
 
@@ -69,7 +70,22 @@ namespace SoothingStack.Fx
         public void Play(IReadOnlyList<SuccessCue> cues, Transform parent, Vector3 localPos, Color tint)
         {
             bool combo = false;
-            foreach (var c in cues) combo |= c == SuccessCue.ComboChime;
+            float biggest = 0f;
+            foreach (var c in cues)
+            {
+                combo |= c == SuccessCue.ComboChime;
+                biggest = Mathf.Max(biggest, c switch
+                {
+                    SuccessCue.PerfectChime => PerfectRadius,
+                    SuccessCue.ComboChime => ComboRadius,
+                    SuccessCue.MilestoneChime => MilestoneRadius,
+                    SuccessCue.SuperMilestoneChime => SuperRadius,
+                    _ => 0f
+                });
+            }
+            // A flash, a soft shock ring and rising sparkles round the pattern: the magic, not just the drawing.
+            if (biggest > 0f && glowMaterial != null && parent != null)
+                MagicFlourish.Spawn(parent, localPos, tint, biggest, glowMaterial, intensity);
 
             foreach (var cue in cues)
             {

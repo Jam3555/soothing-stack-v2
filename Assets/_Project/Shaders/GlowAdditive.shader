@@ -5,6 +5,9 @@ Shader "SoothingStack/GlowAdditive"
     {
         [HDR] _Color ("Color", Color) = (1, 1, 1, 1)
         _MainTex ("Pattern (R = line coverage)", 2D) = "white" {}
+        _HaloTex ("Soft halo (R = blurred lines)", 2D) = "black" {}
+        _Halo ("Halo strength", Range(0, 3)) = 0.9
+        _WhiteHot ("White-hot centre of the lines", Range(0, 1)) = 0.55
     }
 
     SubShader
@@ -26,10 +29,13 @@ Shader "SoothingStack/GlowAdditive"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
+            TEXTURE2D(_HaloTex);
+            SAMPLER(sampler_HaloTex);
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float4 _MainTex_ST;
+                half _Halo, _WhiteHot;
             CBUFFER_END
 
             struct Attributes
@@ -59,9 +65,15 @@ Shader "SoothingStack/GlowAdditive"
             {
                 half4 c = i.color * _Color;
                 // The whole pattern is one texture on one quad, so crossing lines never double up into seams.
-                c.a *= SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).r;
+                half core = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).r;
+                half halo = SAMPLE_TEXTURE2D(_HaloTex, sampler_HaloTex, i.uv).r;
+                // Soft light spilling round the lines (a pre-blurred copy), so the edges melt instead of cutting.
+                half3 rgb = c.rgb * (core + halo * _Halo);
+                // The middle of each line burns toward white, like light rather than ink.
+                half peak = max(c.r, max(c.g, c.b));
+                rgb = lerp(rgb, peak.xxx * core, core * core * _WhiteHot);
                 // Additive and premultiplied: alpha fades the light out.
-                return half4(c.rgb * c.a, 0);
+                return half4(rgb * c.a, 0);
             }
             ENDHLSL
         }
